@@ -67,7 +67,11 @@
     </aside>
     <div class="workspace-body">
         <header class="topbar">
-           <div class="top-left"><span class="top-home"><x-icon name="panel-top" /></span><span>Cafetería Happy Day</span></div>
+           <div class="top-left"><span class="top-home"><x-icon name="panel-top" /></span><span>Cafetería Happy Day</span>
+               @if(config('happyday.instance_label'))
+                   <span class="instance-label">{{ config('happyday.instance_label') }}</span>
+               @endif
+           </div>
            <div class="top-actions">
                <x-theme-toggle />
                @isset($case)

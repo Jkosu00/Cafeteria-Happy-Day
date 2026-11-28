@@ -34,7 +34,8 @@
 </tbody></table></div></section>
 
 <section class="panel"><div class="group-title"><h2>Tandas en curso</h2><a href="{{ route('stock.history',[$case,'tandas']) }}">Ver todas</a></div>
-@can('kitchenWork',$case)<details><summary>Empezar preparación</summary><form class="form-stack" method="post" action="{{ route('stock.start',$case) }}" data-busy>@csrf
+@can('kitchenWork',$case)<details @if(old('preparation_key') && $errors->any()) open @endif><summary>Empezar preparación</summary><form class="form-stack" method="post" action="{{ route('stock.start',$case) }}" data-busy>@csrf
+<input type="hidden" name="preparation_key" value="{{ old('preparation_key',$key) }}">
 <label>Nombre de la tanda<input name="label" placeholder="Ej. Pollo · almuerzo · 2.ª tanda" required maxlength="120" value="{{ old('label') }}"></label>
 <div class="form-row"><label>Producto listo<select name="output" required>@foreach($items->where('active',true)->where('policy','tracked') as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</select></label>
 <label>Ubicación de servicio<select name="location" required>@foreach($locations as $place)<option value="{{ $place->id }}">{{ $place->name }}</option>@endforeach</select></label></div>

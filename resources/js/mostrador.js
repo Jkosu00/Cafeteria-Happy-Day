@@ -16,6 +16,10 @@ for (const desk of document.querySelectorAll('[data-pos]')) {
     const template = desk.querySelector('[data-pos-line]');
     const tenders = [...form.querySelectorAll('[data-pos-tender]')];
     const receipt = form.querySelector('[data-pos-received]');
+    const cashField = form.querySelector('[data-pos-cash-field]');
+    const paymentStatus = form.querySelector('[data-pos-balance]');
+    const submit = form.querySelector('[data-pos-submit]');
+    const periodOpen = desk.dataset.periodOpen === '1';
     const credit = form.querySelector('[data-pos-credit]');
     const receiver = form.querySelector('[data-pos-receiver]');
     const documentType = form.querySelector('[data-pos-document]');
@@ -40,13 +44,22 @@ for (const desk of document.querySelectorAll('[data-pos]')) {
         if (cashMode) tenders[0].value = (total / 100).toFixed(2);
         const applied = tenders.reduce((sum,tender) => sum+cents(tender.value),0);
         const appliedCash = cents(tenders[0].value);
-        const received = receipt.value === '' ? appliedCash : cents(receipt.value);
+        const received = appliedCash === 0 || receipt.value === '' ? appliedCash : cents(receipt.value);
         const balance = total - applied;
+        const shortage = appliedCash - received;
+        let message = 'Pago distribuido';
+        if (!periodOpen) message = 'Abre el período contable para cobrar.';
+        else if (total <= 0) message = 'Agrega un producto para calcular el pago.';
+        else if (balance > 0) message = 'Falta aplicar ' + display(balance);
+        else if (balance < 0) message = 'Exceso aplicado de ' + display(-balance);
+        else if (shortage > 0) message = 'Falta recibir ' + display(shortage) + ' en efectivo';
+
+        receipt.disabled = cashField.hidden = appliedCash === 0;
         form.querySelector('[data-pos-total]').textContent = display(total);
         form.querySelector('[data-pos-change]').textContent = display(Math.max(0,received-appliedCash));
-        form.querySelector('[data-pos-balance]').textContent = balance === 0 ? 'Pago distribuido' : (balance > 0 ? 'Falta ' : 'Exceso ') + display(Math.abs(balance));
+        if (paymentStatus.textContent !== message) paymentStatus.textContent = message;
         form.querySelector('[data-pos-cart-empty]').hidden = cart.size > 0;
-        form.querySelector('[data-pos-submit]').disabled = total <= 0 || balance !== 0 || received < appliedCash;
+        submit.disabled = submitted || !periodOpen || total <= 0 || balance !== 0 || shortage > 0;
         visibleFields(credit,cents(tenders[3].value)>0);
         visibleFields(receiver,documentType?.value === 'credit_fiscal');
     };
@@ -123,7 +136,23 @@ for (const desk of document.querySelectorAll('[data-pos]')) {
         cashMode = false;
         update();
     });
-    form.addEventListener('submit',()=> { submitted = true; });
+    form.addEventListener('invalid', event => {
+        const details = event.target.closest('details');
+        if (details) details.open = true;
+    }, true);
+    form.addEventListener('submit', event => {
+        if (submitted) {
+            event.preventDefault();
+            return;
+        }
+        submitted = true;
+    });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        submitted = false;
+        submit.textContent = 'Cobrar';
+        update();
+    });
     window.addEventListener('beforeunload',event => {
         if (submitted || cart.size === 0) return;
         event.preventDefault();

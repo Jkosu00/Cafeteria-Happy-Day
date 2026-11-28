@@ -201,7 +201,9 @@ class AbastecimientoController extends Controller
     public function approveCount(Request $request,CaseFile $case,int $count,ControlExistencias $control)
     {
         Gate::authorize('posManage',$case);
-        $control->approveCount($case,$request->user()->id,$count);
+        if (!$control->approveCount($case,$request->user()->id,$count)) {
+            return back()->withErrors(['count'=>'La partida cambió después del conteo. Registra uno nuevo.']);
+        }
         return back()->with('status','Conteo aprobado.');
     }
 
@@ -229,7 +231,10 @@ class AbastecimientoController extends Controller
             $lots = DB::table('stock_lots')->where('case_id',$case->id)->where('preparation_id',$preparation);
             abort_unless((clone $lots)->count()===1,409,'La tanda ya tuvo movimientos. Ajusta el costo con respaldo desde Contabilidad.');
             $lot = (clone $lots)->first();
-            abort_unless(bccomp($lot->quantity,$prep->portions,4)===0,409,'La tanda ya tuvo salidas. Prepara un ajuste respaldado en Contabilidad.');
+            $hasOutflow = DB::table('stock_moves')->where('case_id', $case->id)
+                ->where('lot_id', $lot->id)->where('quantity', '<', 0)->exists();
+            abort_unless(!$hasOutflow && bccomp($lot->quantity,$prep->portions,4)===0,409,
+                'La tanda ya tuvo salidas. Prepara un ajuste respaldado en Contabilidad.');
             $evidence = $case->evidence()->findOrFail($data['evidence']);
             $amount = Dinero::cents($data['amount']);
             if ($amount) {
@@ -251,7 +256,7 @@ class AbastecimientoController extends Controller
     public function start(Request $request,CaseFile $case,ControlExistencias $control)
     {
         Gate::authorize('kitchenWork',$case);
-        $data=$request->validate(['output'=>'required|integer|min:1','location'=>'required|integer|min:1',
+        $data=$request->validate(['preparation_key'=>'nullable|uuid','output'=>'required|integer|min:1','location'=>'required|integer|min:1',
             'label'=>'required|string|max:120','ingredients'=>'required|array|min:1|max:35','ingredients.*.item'=>'nullable|integer|min:1',
             'ingredients.*.lot'=>'nullable|integer|min:1','ingredients.*.quantity'=>'required_with:ingredients.*.item|nullable|decimal:0,4|gt:0|max:100000']);
         $data['ingredients']=array_values(array_filter($data['ingredients'],fn($row)=>isset($row['item'])));
@@ -354,6 +359,16 @@ class AbastecimientoController extends Controller
                     $component=$stock->item($case,$part['item']);
                     abort_if($component->components || $component->id===$prior?->id,422,'Usa componentes simples que no formen un ciclo.');
                     $components[]=['item'=>$component->id,'quantity'=>$part['quantity']];
+                }
+                if ($prior && $components) {
+                    $usedIn = DB::table('stock_items')->where('case_id', $case->id)
+                        ->whereJsonContains('components', [['item' => (int) $prior->id]])
+                        ->orderBy('name')->pluck('name');
+                    if ($usedIn->isNotEmpty()) {
+                        throw ValidationException::withMessages([
+                            'component' => 'Este artículo ya se usa como componente en: '.$usedIn->implode(', ').'.',
+                        ]);
+                    }
                 }
                 if($data['tax_kind']==='taxed' && !isset($data['tax_percent'])){
                     throw ValidationException::withMessages(['tax_percent'=>'Indica la tasa validada para el artículo.']);

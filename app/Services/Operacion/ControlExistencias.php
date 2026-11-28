@@ -13,15 +13,24 @@ class ControlExistencias
 
     public function start(CaseFile $case,int $actor,array $data): int
     {
-        return DB::transaction(function() use($case,$actor,$data){
+        $key = $data['preparation_key'] ?? (string) Str::uuid();
+        $fingerprint = HuellaSolicitud::calcular($data);
+        return DB::transaction(function() use($case,$actor,$data,$key,$fingerprint){
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $prior = DB::table('stock_preparations')->where('case_id', $case->id)
+                ->where('request_key', $key)->first();
+            if ($prior) {
+                abort_unless($prior->user_id === $actor, 404);
+                HuellaSolicitud::comprobar($prior->request_fingerprint, $fingerprint, 'preparation_key');
+                return $prior->id;
+            }
             $output=$this->stock->item($case,$data['output']);
             $this->stock->location($case,$data['location']);
             abort_unless($output->active && $output->policy==='tracked',409,'El producto terminado debe tener existencia controlada.');
             $date=today()->toDateString();
             $id=DB::table('stock_preparations')->insertGetId([
                 'case_id'=>$case->id,'item_id'=>$output->id,'location_id'=>$data['location'],'user_id'=>$actor,'status'=>'preparing',
-                'label'=>$data['label'],'created_at'=>now(),'updated_at'=>now(),
+                'label'=>$data['label'],'request_key'=>$key,'request_fingerprint'=>$fingerprint,'created_at'=>now(),'updated_at'=>now(),
             ]);
             $sources=[];
             foreach($data['ingredients'] as $ingredient){
@@ -43,8 +52,18 @@ class ControlExistencias
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $batch=DB::table('stock_preparations')->where('case_id',$case->id)->lockForUpdate()->find($id);
             abort_unless($batch,404);
+            $portions = bcadd((string) $data['portions'], '0', 4);
+            $conversion = isset($data['conversion']) ? Dinero::cents($data['conversion']) : null;
+            $fingerprint = HuellaSolicitud::calcular([
+                'portions' => $portions,
+                'conversion' => $conversion,
+                'expires_on' => $data['expires_on'] ?? null,
+            ]);
+            if ($batch->yield_fingerprint !== null) {
+                HuellaSolicitud::comprobar($batch->yield_fingerprint, $fingerprint, 'portions');
+                return;
+            }
             abort_unless(in_array($batch->status,['preparing','yield_pending'],true),409);
-            $portions=$data['portions'];
             if(bccomp($portions,'0',4)===0){
                 DB::table('stock_preparations')->where('id',$id)->update(['status'=>'yield_pending','portions'=>$portions,'updated_at'=>now()]);
                 return;
@@ -53,7 +72,6 @@ class ControlExistencias
             if(DB::table('stock_lots')->whereIn('id',$sources)->whereNotNull('blocked_at')->exists()){
                 throw ValidationException::withMessages(['portions'=>'Hay una partida de origen inmovilizada. Revisa la tanda.']);
             }
-            $conversion=isset($data['conversion']) ? Dinero::cents($data['conversion']) : null;
             $cost=$batch->material_cost+($conversion ?? 0);
             $date=today()->toDateString();
             $this->stock->receive($case,$actor,$batch->item_id,$batch->location_id,$portions,$cost,$date,'production','TANDA-'.$id,
@@ -61,7 +79,8 @@ class ControlExistencias
             if($cost) $this->book->post($case,$actor,$date,'TANDA-'.$id.'-PT','Producción disponible '.$batch->label,'other',
                 ['1104'=>$cost],['1105'=>$batch->material_cost,'5103'=>$conversion ?? 0],'production');
             DB::table('stock_preparations')->where('id',$id)->update([
-                'status'=>'ready','portions'=>$portions,'conversion_cost'=>$conversion,'updated_at'=>now(),
+                'status'=>'ready','portions'=>$portions,'conversion_cost'=>$conversion,
+                'yield_fingerprint'=>$fingerprint,'updated_at'=>now(),
             ]);
         },3);
     }
@@ -116,16 +135,21 @@ class ControlExistencias
         },3);
     }
 
-    public function approveCount(CaseFile $case,int $actor,int $id): void
+    public function approveCount(CaseFile $case,int $actor,int $id): bool
     {
-        DB::transaction(function() use($case,$actor,$id){
+        return DB::transaction(function() use($case,$actor,$id){
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $count=DB::table('stock_counts')->where('case_id',$case->id)->lockForUpdate()->find($id);
             abort_unless($count,404);
+            if ($count->status === 'approved') return true;
+            if ($count->status === 'stale') return false;
             abort_unless($count->status==='pending',409);
             $lot=$this->stock->lot($case,$count->lot_id);
             $last=DB::table('stock_moves')->where('lot_id',$lot->id)->max('id');
-            abort_unless((int)$last===(int)$count->version_move,409,'La partida cambió después del conteo. Registra uno nuevo.');
+            if ((int) $last !== (int) $count->version_move) {
+                DB::table('stock_counts')->where('id', $id)->update(['status'=>'stale','updated_at'=>now()]);
+                return false;
+            }
             if(bccomp($count->counted,$lot->quantity,4)>0) {
                 throw ValidationException::withMessages(['count'=>'El sobrante requiere una entrada respaldada con su origen y costo.']);
             }
@@ -138,6 +162,7 @@ class ControlExistencias
                     ['5106'=>$value],['1104'=>$value],'count');
             }
             DB::table('stock_counts')->where('id',$id)->update(['status'=>'approved','approved_by'=>$actor,'updated_at'=>now()]);
+            return true;
         },3);
     }
 
@@ -148,14 +173,25 @@ class ControlExistencias
             $lot=$this->stock->lot($case,$lotId);
             $date=today()->toDateString();
             $reference='STK-'.$data['key'];
-            if(DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)->exists()) return;
             $transfer=$data['action']==='transfer';
+            $kind=$transfer ? 'transfer_out' : 'waste';
+            $fingerprint = HuellaSolicitud::calcular($data);
+            $moves = DB::table('stock_moves')->where('case_id', $case->id)->where('reference', $reference);
+            $prior = (clone $moves)->whereIn('kind', ['transfer_out', 'waste'])->first();
+            if ($prior) {
+                if ($prior->lot_id !== $lotId || $prior->user_id !== $actor || $prior->kind !== $kind) {
+                    throw ValidationException::withMessages(['key'=>'La clave ya corresponde a otro movimiento de inventario.']);
+                }
+                HuellaSolicitud::comprobar($prior->request_fingerprint, $fingerprint);
+                return;
+            }
             if($transfer){
                 $this->stock->location($case,$data['location']);
                 abort_if((int)$data['location']===$lot->location_id,409,'Elige otra ubicación.');
             }
-            $kind=$transfer ? 'transfer_out' : 'waste';
             $cost=$this->stock->remove($case,$actor,$lot,$data['quantity'],$date,$kind,$reference,$data['reason']);
+            (clone $moves)->where('lot_id', $lotId)->where('kind', $kind)
+                ->update(['request_fingerprint'=>$fingerprint]);
             if($transfer){
                 $this->stock->receive($case,$actor,$lot->item_id,$data['location'],$data['quantity'],$cost,$date,'transfer_in',$reference,[
                     'origin_id'=>$lotId,'supplier_id'=>$lot->supplier_id,'receipt_id'=>$lot->receipt_id,'preparation_id'=>$lot->preparation_id,

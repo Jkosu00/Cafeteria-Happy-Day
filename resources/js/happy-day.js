@@ -3,6 +3,21 @@ import './jornada';
 if (document.querySelector('[data-pos]')) import('./mostrador');
 import 'bootstrap/js/dist/collapse';
 
+const passwordToggle = document.querySelector('[data-toggle-password]');
+if (passwordToggle) {
+    const password = document.getElementById(passwordToggle.getAttribute('aria-controls'));
+    const updatePasswordVisibility = visible => {
+        password.type = visible ? 'text' : 'password';
+        passwordToggle.textContent = visible ? 'Ocultar' : 'Mostrar';
+        passwordToggle.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    };
+    updatePasswordVisibility(false);
+    passwordToggle.hidden = false;
+    passwordToggle.addEventListener('click', () => updatePasswordVisibility(password.type === 'password'));
+    password.form.addEventListener('submit', () => updatePasswordVisibility(false));
+    window.addEventListener('pageshow', () => updatePasswordVisibility(false));
+}
+
 
 const lineEditor = document.querySelector('[data-line-editor]');
 if (lineEditor) {

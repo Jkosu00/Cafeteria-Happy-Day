@@ -14,9 +14,11 @@ class CobrarVenta
     {
         $result=DB::transaction(function() use($case,$actor,$data,$canDiscount) {
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $fingerprint=HuellaSolicitud::calcular($data);
             $prior=DB::table('pos_sales')->where('case_id',$case->id)->where('request_key',$data['key'])->first();
             if ($prior) {
                 abort_unless($prior->user_id===$actor,404);
+                HuellaSolicitud::comprobar($prior->request_fingerprint,$fingerprint);
                 return $prior;
             }
             $shift=$this->cash->ownOpen($case,$actor,$data['shift']);
@@ -89,7 +91,7 @@ class CobrarVenta
             }
             if (array_sum($debits)!==$total) $this->invalid('payments','Distribuye el total exacto entre los medios de pago.');
             $sale=DB::table('pos_sales')->insertGetId(['case_id'=>$case->id,'shift_id'=>$shift->id,'user_id'=>$actor,
-                'request_key'=>$data['key'],'reference'=>$reference,'business_on'=>$date,'subtotal'=>$total-$tax,'tax'=>$tax,
+                'request_key'=>$data['key'],'request_fingerprint'=>$fingerprint,'reference'=>$reference,'business_on'=>$date,'subtotal'=>$total-$tax,'tax'=>$tax,
                 'total'=>$total,'cost'=>$cost,'payment_state'=>$credit ? 'credit' : 'paid','inventory_state'=>$inventory,
                 'takeaway'=>(bool)($data['takeaway'] ?? false),'created_at'=>now(),'updated_at'=>now(),
             ]);

@@ -60,6 +60,9 @@ class ExpansionOperativaTest extends TestCase
             ['method'=>'cash','applied'=>'3.00','received'=>'5.00'],['method'=>'card','applied'=>'2.65'],
         ]);
         $this->post(route('pos.charge',$case),$data)->assertRedirect(route('pos.ticket',[$case,$sale->id]));
+        $changed = $data;
+        $changed['payments'][0]['received'] = '6.00';
+        $this->post(route('pos.charge',$case),$changed)->assertSessionHasErrors('key');
         $this->assertDatabaseCount('pos_sales',1);
         $this->assertDatabaseCount('academic_documents',1);
         $this->assertEquals(47,$bySku('BEB'));
@@ -129,11 +132,24 @@ class ExpansionOperativaTest extends TestCase
             'lines'=>[['item'=>$item,'quantity'=>'2','price'=>'12']]])->assertSessionHasNoErrors();
         $order=DB::table('stock_orders')->where('case_id',$case->id)->value('id');
         $this->post(route('stock.approve',[$case,$order]))->assertSessionHasNoErrors();
+        $this->post(route('stock.receive', [$case, $order]), [
+            'key' => (string) Str::uuid(), 'on' => '2026-11-27', 'location' => $location,
+            'lines' => [
+                ['item' => $item, 'accepted' => '0', 'rejected' => '2', 'reason' => 'Empaque roto'],
+                ['item' => $item, 'accepted' => '1', 'rejected' => '0'],
+            ],
+        ])->assertSessionHasErrors('lines');
+        $this->assertDatabaseCount('stock_receipts', 0);
+        $this->assertDatabaseHas('stock_order_lines', ['order_id' => $order, 'accepted' => 0]);
         $receipt=['key'=>(string)Str::uuid(),'on'=>'2026-11-27','location'=>$location,'lines'=>[
             ['item'=>$item,'accepted'=>'1','rejected'=>'1','reason'=>'Empaque roto','external_lot'=>'BEB-008'],
         ]];
         $this->post(route('stock.receive',[$case,$order]),$receipt)->assertSessionHasNoErrors();
         $this->post(route('stock.receive',[$case,$order]),$receipt)->assertSessionHasNoErrors();
+        $changed = $receipt;
+        $changed['lines'][0]['accepted'] = '2';
+        $changed['lines'][0]['rejected'] = '0';
+        $this->post(route('stock.receive',[$case,$order]),$changed)->assertSessionHasErrors('key');
         $this->assertDatabaseCount('stock_receipts',1);
         $this->assertDatabaseHas('stock_orders',['id'=>$order,'status'=>'partial']);
         $id=DB::table('stock_receipts')->value('id');
@@ -147,8 +163,21 @@ class ExpansionOperativaTest extends TestCase
         $this->post(route('stock.control',[$case,$lot->id,'count']),['reason'=>'Un envase dañado','quantity'=>'23'])->assertSessionHasNoErrors();
         $count=DB::table('stock_counts')->value('id');
         $this->post(route('stock.count.approve',[$case,$count]))->assertSessionHasNoErrors();
+        $this->post(route('stock.count.approve',[$case,$count]))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('stock_lots',['id'=>$lot->id,'quantity'=>23,'value'=>1150]);
         $this->get(route('stock.trace',[$case,$lot->id]))->assertOk()->assertSee('Un envase dañado');
+        $this->post(route('stock.control',[$case,$lot->id,'count']),[
+            'reason'=>'Segundo conteo físico','quantity'=>'22',
+        ])->assertSessionHasNoErrors();
+        $staleCount = DB::table('stock_counts')->where('lot_id', $lot->id)->max('id');
+        $wasteUrl = route('stock.control', [$case,$lot->id,'waste']);
+        $waste = ['key'=>(string) Str::uuid(),'reason'=>'Daño posterior al conteo','quantity'=>'2'];
+        $this->post($wasteUrl, $waste)->assertSessionHasNoErrors();
+        $this->post($wasteUrl, $waste)->assertSessionHasNoErrors();
+        $this->post($wasteUrl, array_replace($waste, ['quantity'=>'3']))->assertSessionHasErrors('key');
+        $this->post(route('stock.count.approve',[$case,$staleCount]))->assertSessionHasErrors('count');
+        $this->assertDatabaseHas('stock_counts',['id'=>$staleCount,'status'=>'stale']);
+        $this->assertDatabaseHas('stock_lots',['id'=>$lot->id,'quantity'=>21]);
     }
 
     public function test_cocina_toma_dos_partidas_y_la_inmovilizacion_alcanza_las_porciones(): void
@@ -162,10 +191,24 @@ class ExpansionOperativaTest extends TestCase
             $stock->receive($case,$actor->id,$raw,$locations['Congelador'],'8',2400,'2026-11-27','opening','A'),
             $stock->receive($case,$actor->id,$raw,$locations['Congelador'],'6',1800,'2026-11-27','opening','B'),
         ]);
-        $this->post(route('stock.start',$case),['label'=>'Pollo de control','output'=>$portions,'location'=>$locations['Mostrador'],
-            'ingredients'=>[['item'=>$raw,'lot'=>$a,'quantity'=>'5'],['item'=>$raw,'lot'=>$b,'quantity'=>'1']]])->assertSessionHasNoErrors();
+        $preparation = ['preparation_key'=>(string) Str::uuid(), 'label'=>'Pollo de control',
+            'output'=>$portions,'location'=>$locations['Mostrador'],
+            'ingredients'=>[['item'=>$raw,'lot'=>$a,'quantity'=>'5'],['item'=>$raw,'lot'=>$b,'quantity'=>'1']]];
+        $this->post(route('stock.start',$case),$preparation)->assertSessionHasNoErrors();
+        $this->post(route('stock.start',$case),$preparation)->assertSessionHasNoErrors();
+        $preparation['ingredients'][0]['quantity'] = '4';
+        $this->post(route('stock.start',$case),$preparation)->assertSessionHasErrors('preparation_key');
+        $this->assertDatabaseCount('stock_preparations', 1);
+        $this->assertDatabaseHas('stock_lots', ['id'=>$a,'quantity'=>3]);
+        $this->assertDatabaseHas('stock_lots', ['id'=>$b,'quantity'=>5]);
         $prep=DB::table('stock_preparations')->value('id');
+        $this->post(route('stock.finish',[$case,$prep]),['portions'=>'0'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('stock_preparations',['id'=>$prep,'status'=>'yield_pending']);
         $this->post(route('stock.finish',[$case,$prep]),['portions'=>'20','conversion'=>'6.00'])->assertSessionHasNoErrors();
+        $this->post(route('stock.finish',[$case,$prep]),['portions'=>'20.0000','conversion'=>'6'])->assertSessionHasNoErrors();
+        $this->post(route('stock.finish',[$case,$prep]),['portions'=>'21','conversion'=>'6.00'])->assertSessionHasErrors('portions');
+        $this->assertSame(1, DB::table('stock_lots')->where('preparation_id',$prep)->count());
+        $this->assertSame(1, $case->movements()->where('reference','TANDA-'.$prep.'-PT')->count());
         $served=DB::table('stock_lots')->where('preparation_id',$prep)->first();
         $this->assertEquals(2400,$served->value);
         $this->post(route('pos.charge',$case),['shift'=>$shift,'key'=>(string)Str::uuid(),
@@ -192,6 +235,8 @@ class ExpansionOperativaTest extends TestCase
         $abono=['shift'=>$shift,'original'=>$original->id,'method'=>'cash','amount'=>'0.60','key'=>(string)Str::uuid()];
         $this->post(route('pos.collect',$case),$abono)->assertSessionHasNoErrors();
         $this->post(route('pos.collect',$case),$abono)->assertSessionHasNoErrors();
+        $this->post(route('pos.collect',$case),array_replace($abono,['amount'=>'0.70']))
+            ->assertSessionHasErrors('key');
         $this->assertSame('0.40',$original->fresh()->balance());
         $line=DB::table('pos_sale_lines')->where('sale_id',$sale->id)->value('id');
         $this->postJson(route('pos.return',[$case,$sale->id]),['shift'=>$shift,'line'=>$line,'key'=>(string)Str::uuid(),
@@ -206,8 +251,75 @@ class ExpansionOperativaTest extends TestCase
             'disposition'=>'stock','reason'=>'Envase sellado, condición comprobada'];
         $this->post(route('pos.return',[$case,$cash->id]),$return)->assertSessionHasNoErrors();
         $this->post(route('pos.return',[$case,$cash->id]),$return)->assertSessionHasNoErrors();
+        $changed = $return;
+        $changed['disposition'] = 'money';
+        $this->post(route('pos.return',[$case,$cash->id]),$changed)->assertSessionHasErrors('key');
         $this->assertDatabaseCount('pos_returns',1);
         $this->assertDatabaseHas('stock_moves',['kind'=>'sale_return','quantity'=>1,'value'=>50]);
+    }
+
+    public function test_catalogo_impide_convertir_en_combo_un_articulo_que_ya_es_componente(): void
+    {
+        [$case] = $this->fixture();
+        $component = DB::table('stock_items')->find($this->item($case, 'BEB'));
+
+        $this->post(route('stock.catalog.save', [$case, 'item']), [
+            'sku' => $component->sku,
+            'name' => $component->name,
+            'family' => $component->family,
+            'unit' => $component->unit,
+            'pack' => '1',
+            'policy' => $component->policy,
+            'tax_kind' => 'exempt',
+            'price' => '1.50',
+            'active' => true,
+            'favorite' => false,
+            'source' => 'Prueba de edición del catálogo',
+            'component' => [['item' => $this->item($case, 'ALM'), 'quantity' => '1']],
+        ])->assertSessionHasErrors('component');
+
+        $this->assertDatabaseHas('stock_items', [
+            'id' => $component->id,
+            'components' => null,
+            'version' => $component->version,
+        ]);
+    }
+
+    public function test_reintento_de_solicitud_de_devolucion_valida_los_datos_originales(): void
+    {
+        [$case,,, $shift] = $this->fixture();
+        [$sale] = $this->purchase($case, $shift, 'BEB', [['method'=>'cash','applied'=>'1.50']]);
+        $line = DB::table('pos_sale_lines')->where('sale_id', $sale->id)->value('id');
+        $url = route('pos.refund.request', [$case, $sale->id]);
+        $request = [
+            'line' => $line, 'key' => (string) Str::uuid(), 'quantity' => '1',
+            'method' => 'cash', 'disposition' => 'money', 'reason' => 'Solicitud de prueba',
+        ];
+
+        $this->post($url, $request)->assertSessionHasNoErrors();
+        $this->post($url, array_replace($request, ['quantity'=>'1.0000']))->assertSessionHasNoErrors();
+        $this->post($url, array_replace($request, ['disposition'=>'stock']))->assertSessionHasErrors('key');
+        $this->assertDatabaseCount('pos_refund_requests', 1);
+        $this->assertDatabaseHas('pos_refund_requests', ['request_key'=>$request['key'],'disposition'=>'money']);
+    }
+
+    public function test_reintento_de_retiro_no_depende_del_saldo_resultante(): void
+    {
+        [$case,,$drawer,$shift] = $this->fixture();
+        $retiro = [
+            'shift' => $shift,
+            'key' => (string) Str::uuid(),
+            'kind' => 'withdraw',
+            'amount' => '15.00',
+            'reason' => 'Retiro de prueba',
+        ];
+
+        $this->post(route('pos.cash', $case), $retiro)->assertSessionHasNoErrors();
+        $this->post(route('pos.cash', $case), $retiro)->assertSessionHasNoErrors();
+        $this->post(route('pos.cash', $case), array_replace($retiro, ['amount' => '16.00']))
+            ->assertSessionHasErrors('key');
+        $this->assertDatabaseCount('pos_tenders', 1);
+        $this->assertDatabaseHas('pos_tenders', ['shift_id' => $shift, 'applied' => -1500]);
     }
 
     public function test_relevo_y_aprobacion_de_inversion_quedan_fechados_por_cuenta(): void

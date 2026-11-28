@@ -47,9 +47,11 @@ class Compras
     {
         return DB::transaction(function() use($case,$actor,$id,$data){
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $fingerprint=HuellaSolicitud::calcular($data);
             $prior=DB::table('stock_receipts')->where('case_id',$case->id)->where('request_key',$data['key'])->first();
             if ($prior) {
                 abort_unless($prior->order_id===$id && $prior->user_id===$actor,404);
+                HuellaSolicitud::comprobar($prior->request_fingerprint,$fingerprint);
                 return $prior->id;
             }
             $order=$this->find($case,$id);
@@ -59,18 +61,20 @@ class Compras
             $this->stock->location($case,$location);
             $reference='REC-'.$data['key'];
             $receipt=DB::table('stock_receipts')->insertGetId([
-                'case_id'=>$case->id,'order_id'=>$id,'user_id'=>$actor,'request_key'=>$data['key'],'received_on'=>$date,
+                'case_id'=>$case->id,'order_id'=>$id,'user_id'=>$actor,'request_key'=>$data['key'],'request_fingerprint'=>$fingerprint,'received_on'=>$date,
                 'detail'=>'[]','created_at'=>now(),'updated_at'=>now(),
             ]);
             $total=0;
             $details=[];
+            $rejectedByItem = [];
             foreach($data['lines'] as $line){
                 $ordered=DB::table('stock_order_lines')->where('order_id',$id)->where('item_id',$line['item'])->lockForUpdate()->first();
                 abort_unless($ordered,404);
                 $accepted=(string)$line['accepted'];
                 $rejected=(string)($line['rejected'] ?? '0');
                 if (bccomp($accepted,'0',4)===0 && bccomp($rejected,'0',4)===0) continue;
-                $remaining=bcsub($ordered->quantity,$ordered->accepted,4);
+                $previousRejected = $rejectedByItem[$ordered->item_id] ?? '0';
+                $remaining = bcsub(bcsub($ordered->quantity, $ordered->accepted, 4), $previousRejected, 4);
                 if (bccomp(bcadd($accepted,$rejected,4),$remaining,4)>0) {
                     throw ValidationException::withMessages(['lines'=>'La entrega supera lo pendiente en el pedido.']);
                 }
@@ -90,6 +94,7 @@ class Compras
                     DB::table('stock_order_lines')->where('id',$ordered->id)->update(['accepted'=>bcadd($ordered->accepted,$accepted,4)]);
                 }
                 $total+=$value;
+                $rejectedByItem[$ordered->item_id] = bcadd($previousRejected, $rejected, 4);
                 $details[]=['item'=>$line['item'],'accepted'=>$accepted,'rejected'=>$rejected,'unit'=>$ordered->unit,
                     'factor'=>$ordered->factor,'base'=>$base,'lot'=>$lot,'agreed_price'=>$ordered->pack_price,'actual_price'=>$price,
                     'reason'=>$line['reason'] ?? null,'value'=>$value,'ownership'=>$own ? 'own' : 'consignment'];

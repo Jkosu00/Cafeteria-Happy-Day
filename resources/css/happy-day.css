@@ -1,5 +1,6 @@
 @import './noche.css';
 @import './iconos.css';
+@import './acceso.css';
 :root{--forest:#103d31;--dark:#0a3028;--green:#155b43;--sage:#e4f0e2;--paper:#f7f7f1;--white:#fff;--ink:#172d24;--muted:#52655a;--border:#dce4db;--peach:#f7e6d1;--terra:#844734;--red:#992b3d;--radius:17px;--shadow:0 8px 25px #16382909;--serif:Georgia,'Times New Roman',serif;--sans:'Segoe UI',system-ui,sans-serif}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);font-variant-numeric:tabular-nums}

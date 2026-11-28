@@ -9,7 +9,7 @@
 @if(!$periodOpen)<p class="notice notice-info">Pide a Contabilidad que abra el periodo de hoy antes de registrar ventas.</p>@endif
 
 @if($shift?->status==='open' && $shift->business_on===today()->toDateString())
-<section class="pos-workbench" data-pos data-restore='{{ json_encode(old('lines',[]),JSON_THROW_ON_ERROR) }}'>
+<section class="pos-workbench" data-pos data-period-open="{{ $periodOpen ? '1' : '0' }}" data-restore='{{ json_encode(old('lines',[]),JSON_THROW_ON_ERROR) }}'>
 <div class="panel pos-menu">
   <div class="group-title"><h2>Productos</h2><label>Buscar por nombre o código<input type="search" data-pos-search autocomplete="off"></label></div>
   <div class="pos-products">
@@ -26,7 +26,7 @@
 <input type="hidden" name="shift" value="{{ $shift->id }}"><input type="hidden" name="key" value="{{ old('key',$key) }}">
 <h2>Pedido actual</h2>
 <div data-pos-lines></div><p class="empty" data-pos-cart-empty>Selecciona un producto para empezar.</p>
-<p class="pos-total">Total <strong data-pos-total aria-live="polite">USD 0.00</strong></p>
+<p class="pos-total">Total a cobrar <strong data-pos-total aria-live="polite">USD 0.00</strong></p>
 <label class="check"><input type="checkbox" name="takeaway" value="1" @checked(old('takeaway'))> Para llevar</label>
 <div class="actions"><button class="btn btn-secondary" type="button" data-fill-cash>Todo en efectivo</button><button class="btn btn-secondary" type="button" data-fill-card>Todo con tarjeta</button></div>
 <details data-pos-mixed @if((float)old('payments.1.applied')+(float)old('payments.2.applied')+(float)old('payments.3.applied')>0) open @endif>
@@ -41,8 +41,11 @@
 <label>Cliente<input name="customer" maxlength="150" value="{{ old('customer') }}"></label><label>Vencimiento<input name="due_on" type="date" min="{{ today()->toDateString() }}" value="{{ old('due_on') }}"></label>
 </div>
 </details>
-<label>Efectivo entregado USD<input name="payments[0][received]" inputmode="decimal" type="number" min="0" step=".01" value="{{ old('payments.0.received') }}" data-pos-received></label>
-<p class="muted">Vuelto <strong data-pos-change aria-live="polite">USD 0.00</strong> · <span data-pos-balance></span></p>
+<label data-pos-cash-field>Efectivo entregado USD<input name="payments[0][received]" inputmode="decimal" type="number" min="0" step=".01" value="{{ old('payments.0.received') }}" data-pos-received></label>
+<div class="pos-payment-summary">
+    <p data-pos-balance role="status"></p>
+    <p>Vuelto <strong data-pos-change>USD 0.00</strong></p>
+</div>
 
 <details @if(old('document')==='credit_fiscal') open @endif><summary>Comprobante académico</summary>
 <label>Tipo de comprobante<select name="document" data-pos-document>
@@ -54,7 +57,7 @@
 <label>Actividad ficticia<input name="receiver[activity]" maxlength="140" value="{{ old('receiver.activity') }}"></label>
 <label>Dirección ficticia<input name="receiver[address]" maxlength="160" value="{{ old('receiver.address') }}"></label>
 </div></details>
-<button class="btn btn-primary" type="submit" data-pos-submit data-busy-label="Guardando venta…">Cobrar</button>
+<button class="btn btn-primary" type="submit" data-pos-submit data-busy-label="Guardando venta…" disabled>Cobrar</button>
 <noscript><p>Activa JavaScript para usar el carrito de mostrador.</p></noscript>
 </form>
 <template data-pos-line>
