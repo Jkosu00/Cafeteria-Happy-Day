@@ -16,14 +16,14 @@ class EvidenciaController extends Controller
     public function index(Request $request,CaseFile $case)
     {
         $filters=$request->validate(['q'=>'nullable|string|max:160','kind'=>['nullable',Rule::in(array_keys(Evidence::kinds()))],'month'=>'nullable|date_format:Y-m']);
-        $files=$case->evidence()
+        $files=$case->evidence()->when(!$request->user()->can('privateEvidence',$case),fn($q)=>$q->where(fn($allowed)=>$allowed->where('restricted',false)->orWhere('kind','manual')->orWhere('user_id',$request->user()->id)))
             ->when($filters['q'] ?? null,fn($q,$term)=>$q->where(fn($match)=>$match->where('title','ilike','%'.$term.'%')->orWhere('origin','ilike','%'.$term.'%')->orWhere('locator','ilike','%'.$term.'%')))
             ->when($filters['kind'] ?? null,fn($q,$kind)=>$q->where('kind',$kind))
             ->when($filters['month'] ?? null,function($q,$month){
                 $start=\Carbon\CarbonImmutable::createFromFormat('!Y-m',$month);
                 return $q->whereDate('document_date','>=',$start)->whereDate('document_date','<=',$start->endOfMonth());
             })->latest()->paginate(20)->withQueryString();
-        $sources=$case->evidence()->orderBy('title')->get();
+        $sources=$case->evidence()->when(!$request->user()->can('privateEvidence',$case),fn($q)=>$q->where(fn($allowed)=>$allowed->where('restricted',false)->orWhere('kind','manual')->orWhere('user_id',$request->user()->id)))->orderBy('title')->get();
         $inputs = $case->inputs()->where('key', 'not like', 'alt.%')->with('evidence')->orderBy('id')->get();
 
         return view('evidence.index', compact('case','files','inputs','sources'));
@@ -45,14 +45,28 @@ class EvidenciaController extends Controller
 
     public function download(CaseFile $case, int $evidence)
     {
+        Gate::authorize('evidenceRead', $case);
         $file = $case->evidence()->findOrFail($evidence);
-        if ($file->restricted) {
+        if ($file->restricted && !(request()->user()->can('review',$case) && $file->kind==='manual') && $file->user_id !== request()->user()->id) {
             Gate::authorize('privateEvidence', $case);
         }
         abort_unless(Storage::disk('local')->exists($file->path), 404);
         $suffix = pathinfo($file->path, PATHINFO_EXTENSION);
 
         return Storage::disk('local')->download($file->path, 'anexo-'.$file->id.($suffix ? '.'.$suffix : ''), ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function visibility(Request $request, CaseFile $case, int $evidence)
+    {
+        Gate::authorize('account', $case);
+        $data = $request->validate(['share'=>'required|boolean']);
+        DB::transaction(function () use ($request,$case,$evidence,$data) {
+            $file = $case->evidence()->lockForUpdate()->findOrFail($evidence);
+            $file->update(['restricted'=>! $data['share']]);
+            $case->audit($request->user()->id,'evidencia.visibilidad',$file,['compartida'=>(bool)$data['share']]);
+        });
+
+        return back()->with('status','Visibilidad del respaldo actualizada.');
     }
 
     public function updateInput(Request $request, CaseFile $case, int $input)

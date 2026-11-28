@@ -29,7 +29,28 @@ services:
         condition: service_healthy
     volumes:
       - private-files:/app/storage/app/private
+      - access-files:/app/storage/access
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/up\") === false ? 1 : 0);'"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  scheduler:
+    build: .
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      HAPPY_DAY_PRIVATE_PATH: /app/storage/app/private
+    command: ["php", "artisan", "schedule:work", "--no-interaction"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - private-files:/app/storage/app/private
 volumes:
   postgres-data:
   private-files:
+  access-files:
 

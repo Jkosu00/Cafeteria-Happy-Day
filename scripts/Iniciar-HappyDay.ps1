@@ -10,19 +10,18 @@ if(Test-Path -LiteralPath (Join-Path $runtime 'portable.flag')){
 $php=Join-Path $runtime 'php\php.exe'
 $pg=Join-Path $runtime 'pgsql\bin\pg_ctl.exe'
 $local=Join-Path $env:LOCALAPPDATA 'CafeteriaHappyDay'
+. (Join-Path $PSScriptRoot 'Actualizar-HappyDay.ps1')
 $pgData=Join-Path $local 'pgdata'
 if (!(Test-Path -LiteralPath $pgData)) { $pgData=Join-Path $runtime 'pgdata' }
 if (!(Test-Path -LiteralPath $php) -or !(Test-Path -LiteralPath $pg) -or !(Test-Path -LiteralPath $pgData)) {
     throw 'La instalación portátil no está disponible. Consulta la instalación con Docker en README.md.'
 }
-& $pg -D $pgData status | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    & $pg -D $pgData -l (Join-Path $local 'postgres.log') -w start
-    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL no inició. Revisa el registro local de PostgreSQL.' }
-}
+Start-HappyDayDatabase $pg $pgData $local
+Update-HappyDay $project $local $php $true
+Start-HappyDayWorker $project $local $php
 $base='http://127.0.0.1:8765'
 function Test-App {
-    try { (Invoke-WebRequest -Uri "$base/up" -TimeoutSec 2).StatusCode -eq 200 }
+    try { (Invoke-WebRequest -Uri "$base/up" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 }
     catch { $false }
 }
 if (!(Test-App)) {
@@ -31,4 +30,3 @@ if (!(Test-App)) {
     if (!(Test-App)) { throw 'Laravel no respondió. Revisa .runtime/http-error.log.' }
 }
 if (!$SinNavegador) { Start-Process "$base/inicio" }
-

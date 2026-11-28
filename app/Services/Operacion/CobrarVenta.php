@@ -104,19 +104,17 @@ class CobrarVenta
             foreach ($payments as $payment) DB::table('pos_tenders')->insert($payment+[
                 'shift_id'=>$shift->id,'sale_id'=>$sale,'user_id'=>$actor,'entry_id'=>$entry->id,'created_at'=>now(),
             ]);
-            if ($case->scope==='demo') {
-                $kind=$data['document'] ?? 'invoice';
-                $receiver=$kind==='credit_fiscal' ? ($data['receiver'] ?? []) : [];
-                if ($kind==='credit_fiscal' && (empty($receiver['name']) || empty($receiver['registration']) || empty($receiver['activity']) || empty($receiver['address'])
-                    || !str_starts_with($receiver['registration'],'FICT-'))) {
-                    $this->invalid('receiver','Completa los datos del receptor ficticio. Usa un registro con prefijo FICT-.');
-                }
-                $doc=$this->academic->create($case,$sale,$kind,['reference'=>$reference,'on'=>$date,'currency'=>'USD','receiver'=>$receiver,
-                    'lines'=>array_map(fn($line)=>array_diff_key($line,['cost'=>true,'item_id'=>true,'snapshot'=>true])+[
-                        'name'=>$line['snapshot']['name'],'unit'=>$line['snapshot']['unit'],'tax_kind'=>$line['snapshot']['tax_kind'],
-                    ],$lines),'totals'=>['subtotal'=>$total-$tax,'tax'=>$tax,'total'=>$total]]);
-                DB::afterCommit(fn()=> rescue(fn()=> $this->academic->process($doc,$actor)));
+            $kind=$data['document'] ?? 'invoice';
+            $receiver=$kind==='credit_fiscal' ? ($data['receiver'] ?? []) : [];
+            if ($kind==='credit_fiscal' && (empty($receiver['name']) || empty($receiver['registration']) || empty($receiver['activity']) || empty($receiver['address'])
+                || !str_starts_with($receiver['registration'],'FICT-'))) {
+                $this->invalid('receiver','Completa los datos del receptor ficticio. Usa un registro con prefijo FICT-.');
             }
+            $doc=$this->academic->create($case,$sale,$kind,['reference'=>$reference,'on'=>$date,'currency'=>'USD','receiver'=>$receiver,
+                'lines'=>array_map(fn($line)=>array_diff_key($line,['cost'=>true,'item_id'=>true,'snapshot'=>true])+[
+                    'name'=>$line['snapshot']['name'],'unit'=>$line['snapshot']['unit'],'tax_kind'=>$line['snapshot']['tax_kind'],
+                ],$lines),'totals'=>['subtotal'=>$total-$tax,'tax'=>$tax,'total'=>$total]]);
+            DB::afterCommit(fn()=> rescue(fn()=> $this->academic->process($doc,$actor)));
             return DB::table('pos_sales')->find($sale);
         },3);
         return $result;

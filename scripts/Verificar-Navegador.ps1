@@ -1,4 +1,4 @@
-param([string]$Playwright='playwright',[string]$Navegador='', [string]$Capturas='', [switch]$Mostrador)
+﻿param([string]$Playwright='playwright',[string]$Navegador='', [string]$Capturas='', [switch]$Mostrador)
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $project
@@ -10,7 +10,10 @@ $database=if($Mostrador){'happy_day_pos_browser'}else{'happy_day_browser'}
 $port=if($Mostrador){8771}else{8766}
 & $php 'scripts/preparar-pruebas-navegador.php' $database
 if($LASTEXITCODE){exit $LASTEXITCODE}
+$env:APP_ENV='testing'
 $env:DB_DATABASE=$database
+$env:HAPPY_DAY_DEMO_PASSWORD='HD-'+[Guid]::NewGuid().ToString('N')
+$env:HAPPY_DAY_DEMO_REVIEW_PASSWORD='HD-'+[Guid]::NewGuid().ToString('N')
 $env:HAPPY_DAY_PRIVATE_PATH=(Join-Path $local ('private-'+$database))
 $env:APP_URL="http://127.0.0.1:$port"
 & $php artisan migrate:fresh --seed --force
@@ -21,6 +24,7 @@ if($Mostrador){
     & $php artisan happyday:mostrador-demo
     if($LASTEXITCODE){exit $LASTEXITCODE}
 }
+$env:HAPPY_DAY_BROWSER_PASSWORD=$env:HAPPY_DAY_DEMO_PASSWORD
 $env:HAPPY_DAY_BROWSER_URL=$env:APP_URL
 $env:HAPPY_DAY_PLAYWRIGHT=$Playwright
 if ($Navegador) { $env:HAPPY_DAY_BROWSER_EXE=$Navegador }
@@ -34,8 +38,8 @@ try {
     $ready=$false
     for($i=0;$i -lt 25 -and !$ready;$i++){
         try{
-            $ready=(Invoke-WebRequest -Uri "$env:APP_URL/up" -TimeoutSec 2).StatusCode -eq 200
-            if($Mostrador -and $ready){$ready=(Invoke-WebRequest -Uri "$env:HAPPY_DAY_BROWSER_PEER/up" -TimeoutSec 2).StatusCode -eq 200}
+            $ready=(Invoke-WebRequest -Uri "$env:APP_URL/up" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200
+            if($Mostrador -and $ready){$ready=(Invoke-WebRequest -Uri "$env:HAPPY_DAY_BROWSER_PEER/up" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200}
         }catch{$ready=$false;Start-Sleep -Milliseconds 350}
     }
     if(!$ready){throw 'La instancia de pruebas de navegador no respondió.'}
@@ -45,4 +49,3 @@ try {
     if(!$web.HasExited){Stop-Process -Id $web.Id}
     if($peer -and !$peer.HasExited){Stop-Process -Id $peer.Id}
 }
-

@@ -13,6 +13,11 @@ class Control extends Model
         return ['within_tolerance' => 'boolean'];
     }
 
+    public function reviewer()
+    {
+        return $this->belongsTo(User::class,'user_id');
+    }
+
     public function evidence()
     {
         return $this->belongsTo(Evidence::class);

@@ -18,6 +18,9 @@ class DemoOperativoSeeder extends Seeder
 {
     public function run(RegistroDiario $daily,PublicarAsiento $publisher,Libro $book,CerrarPeriodo $closing): void
     {
+        if (! \App\Support\BusinessWorkspace::technical()) {
+            throw new \RuntimeException('Usa una base aislada de pruebas.');
+        }
         DB::transaction(function() use($daily,$publisher,$book,$closing){
             $case=CaseFile::where('scope','demo')->lockForUpdate()->firstOrFail();
             $actor=User::where('email',config('happyday.demo_email'))->firstOrFail()->id;

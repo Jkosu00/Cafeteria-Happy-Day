@@ -8,7 +8,7 @@
             <img src="{{ asset('identidad/logo-original.webp') }}" class="login-logo" alt="Logo de Cafetería Happy Day">
             <p class="eyebrow">GESTIÓN DE CAFETERÍA</p>
             <h1>Iniciar sesión</h1>
-            <p class="muted">Accede a tus periodos, costos y análisis de inversión.</p>
+            <p class="muted">Ingresa con tu cuenta para abrir tu puesto de trabajo.</p>
             @include('layouts.messages')
             <form action="{{ route('login.store') }}" method="post" class="form-stack">
                 @csrf
@@ -20,7 +20,7 @@
         </div>
     </section>
     <section class="login-photo" aria-label="Sala principal de Cafetería Happy Day">
-        <div><p class="eyebrow">JOCORO, MORAZÁN</p><h2>Cafetería<br>Happy Day</h2><p>Contabilidad, producción y evaluación de inversión.</p></div>
+        <div><p class="eyebrow">JOCORO, MORAZÁN</p><h2>Cafetería<br>Happy Day</h2><p>Gestión de la cafetería.</p></div>
     </section>
 </div>
 @endsection

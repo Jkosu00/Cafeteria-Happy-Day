@@ -67,7 +67,7 @@ class Caja
             $audit=['counted'=>$counted,'expected'=>$expected,'difference'=>$difference,'note'=>$note,'counted_at'=>now()->toIso8601String()];
             if ($receiver!==null) {
                 $eligible=$receiver!==$actor && DB::table('memberships')->where('case_id',$case->id)->where('user_id',$receiver)
-                    ->whereIn('role',['cashier','owner'])->exists();
+                    ->whereIn('role',\App\Support\BusinessWorkspace::technical() ? ['cashier','owner'] : ['cashier'])->exists();
                 if (!$eligible) throw ValidationException::withMessages(['receiver'=>'Elige otra cuenta de caja autorizada para recibir el turno.']);
                 $audit['handover']=['to'=>$receiver,'signed_by'=>$actor,'signed_at'=>now()->toIso8601String()];
             }
@@ -84,6 +84,7 @@ class Caja
             $shift=DB::table('pos_shifts')->where('case_id',$case->id)->lockForUpdate()->find($id);
             abort_unless($shift,404);
             abort_unless($shift->status==='review',409);
+            abort_if(!\App\Support\BusinessWorkspace::technical() && $shift->user_id===$actor,403,'Otra persona debe aprobar la diferencia.');
             $audit=json_decode($shift->closing,true,512,JSON_THROW_ON_ERROR);
             $audit['approval']=['actor'=>$actor,'reason'=>$reason,'at'=>now()->toIso8601String()];
             DB::table('pos_shifts')->where('id',$id)->update([

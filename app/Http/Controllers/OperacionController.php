@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CaseFile;
 use App\Services\Operacion\Dinero;
+use App\Services\Contabilidad\RegistroDiario;
 use App\Services\Operacion\MayorOperativo;
 use App\Services\Operacion\ResumenHistorico;
 use Illuminate\Http\Request;
@@ -20,11 +21,12 @@ class OperacionController extends Controller
         'bakery'=>'Acuerdo de repostería y consignación', 'tax'=>'Respaldo fiscal externo y política contable',
     ];
 
-    public function overview(Request $request,CaseFile $case, \App\Services\Operacion\Caja $cash)
+    public function overview(Request $request,CaseFile $case, \App\Services\Operacion\Caja $cash, RegistroDiario $daily)
     {
         Gate::authorize('posInspect',$case);
         $date=$request->validate(['on'=>'nullable|date_format:Y-m-d'])['on'] ?? today()->toDateString();
         $sales=DB::table('pos_sales')->where('case_id',$case->id)->where('business_on',$date);
+        $periodOpen=$case->periods()->where('status','open')->whereDate('starts_on','<=',$date)->whereDate('ends_on','>=',$date)->exists();
         $gross=(int)(clone $sales)->sum('total');
         $returns=(int)DB::table('pos_returns')->where('case_id',$case->id)->whereDate('created_at',$date)->sum('amount');
         $tenders=DB::table('pos_tenders as t')->join('pos_sales as s','s.id','=','t.sale_id')
@@ -38,11 +40,49 @@ class OperacionController extends Controller
             ->groupBy('i.id','i.name')->get();
         $waste=DB::table('stock_moves as m')->join('stock_items as i','i.id','=','m.item_id')->where('m.case_id',$case->id)
             ->where('m.occurred_on',$date)->whereIn('m.kind',['waste','count_loss'])
-            ->selectRaw('m.item_id,i.name,i.unit,m.note,-sum(m.quantity) as lost,-sum(m.value) as value')
-            ->groupBy('m.item_id','i.name','i.unit','m.note')->get();
+            ->selectRaw('m.item_id,i.name,i.unit,m.note,m.loss_stage,-sum(m.quantity) as lost,-sum(m.value) as value')
+            ->groupBy('m.item_id','i.name','i.unit','m.note','m.loss_stage')->get();
         $active=$shifts->where('status','open')->mapWithKeys(fn($shift)=>[$shift->id=>$cash->totals($shift)]);
-        return view('mostrador.overview',compact('case','date','gross','returns','tenders','shifts','pending','items','waste','active')
+        $refunds = $request->user()->can('posManage',$case)
+            ? DB::table('pos_refund_requests')->where('case_id',$case->id)->where('status','pending')->oldest('id')->limit(10)->get()
+            : collect();
+        $reviews = $request->user()->can('account',$case)
+            ? DB::table('pos_tender_reviews')->whereIn('shift_id',$shifts->pluck('id'))->get()->groupBy('shift_id')
+            : collect();
+        $due = $daily->openDocuments($case)->where('kind','purchase')
+            ->where('due_on','<=',today()->addDays(14)->toDateString())->orderBy('due_on')->get()
+            ->filter(fn ($bill) => $bill->posted() && bccomp($bill->balance(),'0',2) > 0)->take(8);
+        $suggestions = $request->user()->can('posManage',$case)
+            ? DB::table('stock_suggestions as s')->join('stock_items as i','i.id','=','s.item_id')->where('s.case_id',$case->id)
+                ->where('s.status','proposed')->latest('s.id')->limit(4)->get(['s.id','i.name'])
+            : collect();
+        return view('mostrador.overview',compact('case','date','gross','returns','tenders','shifts','pending','items','waste','active','refunds','reviews','due','suggestions','periodOpen')
             + ['sales'=>$sales->latest('id')->paginate(20)->withQueryString(),'key'=>(string)Str::uuid()]);
+    }
+
+    public function reviewTender(Request $request, CaseFile $case, int $shift)
+    {
+        Gate::authorize('account',$case);
+        $data = $request->validate(['method'=>'required|in:cash,card,transfer',
+            'observed'=>'required|decimal:0,2|min:0|max:10000000','evidence'=>'nullable|integer|min:1','note'=>'required|string|min:5|max:500']);
+        DB::transaction(function () use ($request,$case,$shift,$data) {
+            $turn = DB::table('pos_shifts')->where('case_id',$case->id)->lockForUpdate()->find($shift);
+            abort_unless($turn,404);
+            abort_unless($turn->status === 'closed' && $turn->closing,409,'Espera el cierre o la aprobación de Administración.');
+            $expected = json_decode($turn->closing,true,512,JSON_THROW_ON_ERROR)['expected'][$data['method']];
+            $evidence = isset($data['evidence']) ? $case->evidence()->findOrFail($data['evidence'])->id : null;
+            if (in_array($data['method'],['card','transfer'],true) && $expected !== 0 && $evidence === null) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['evidence'=>'Vincula el respaldo bancario o del adquirente.']);
+            }
+            $record = ['user_id'=>$request->user()->id,'evidence_id'=>$evidence,'expected'=>$expected,
+                'observed'=>Dinero::cents($data['observed']),'note'=>$data['note'],'updated_at'=>now(),'created_at'=>now()];
+            DB::table('pos_tender_reviews')->upsert($record+['shift_id'=>$turn->id,'method'=>$data['method']],['shift_id','method'],
+                ['user_id','evidence_id','expected','observed','note','updated_at']);
+            $case->audit($request->user()->id,'caja.conciliacion',$case,['turno'=>$turn->id,'medio'=>$data['method'],'esperado'=>$expected,
+                'observado'=>$record['observed'],'evidencia'=>$evidence,'nota'=>$data['note']]);
+        },3);
+
+        return back()->with('status','Revisión del medio de pago guardada.');
     }
 
     public function reconcile(Request $request,CaseFile $case,MayorOperativo $book)

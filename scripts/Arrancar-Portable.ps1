@@ -3,6 +3,7 @@ $ErrorActionPreference='Stop'
 $project=(Resolve-Path (Split-Path -Parent $PSScriptRoot)).Path
 Set-Location -LiteralPath $project
 . (Join-Path $PSScriptRoot 'Directorio-Portable.ps1')
+. (Join-Path $PSScriptRoot 'Actualizar-HappyDay.ps1')
 $local=Get-HappyDayPortableDirectory $project
 New-Item -ItemType Directory -Path $local -Force | Out-Null
 $private=Join-Path $local 'private'
@@ -13,7 +14,6 @@ $pg=Join-Path $runtime 'pgsql\bin'
 $cluster=Join-Path $local 'pgdata'
 $envFile=Join-Path $project '.env'
 $ready=Join-Path $local 'instalado'
-$credentialFile=Join-Path $local 'acceso-local.txt'
 $utf8=[Text.UTF8Encoding]::new($false)
 
 function Get-LoopbackPort([int]$Preferred) {
@@ -47,8 +47,7 @@ if(!(Test-Path -LiteralPath $envFile)){
         'APP_NAME="Cafetería Happy Day"','APP_ENV=local','APP_KEY=','APP_DEBUG=false',("APP_URL=http://127.0.0.1:$httpPort"),
         'APP_LOCALE=es','APP_FALLBACK_LOCALE=es','APP_TIMEZONE=America/El_Salvador','DB_CONNECTION=pgsql','DB_HOST=127.0.0.1',
         "DB_PORT=$dbPort",'DB_DATABASE=happy_day','DB_USERNAME=happy_day',"DB_PASSWORD=$pass",'SESSION_DRIVER=database','CACHE_STORE=file',
-        'QUEUE_CONNECTION=database','HAPPY_DAY_DEMO_EMAIL=demo@happyday.local','HAPPY_DAY_DEMO_PASSWORD=HappyDay-2026!',
-        'HAPPY_DAY_DEMO_REVIEW_PASSWORD=Revision-HD-2026!',('HAPPY_DAY_PRIVATE_PATH="'+$private.Replace('\','/')+'"')
+        'QUEUE_CONNECTION=database',('HAPPY_DAY_PRIVATE_PATH="'+$private.Replace('\','/')+'"')
     )
     [IO.File]::WriteAllLines($envFile,$content,$utf8)
 }
@@ -66,46 +65,43 @@ if(!(Test-Path -LiteralPath (Join-Path $cluster 'PG_VERSION'))){
     }finally{ if(Test-Path -LiteralPath $pwFile){Remove-Item -LiteralPath $pwFile} }
     Add-Content -LiteralPath (Join-Path $cluster 'postgresql.conf') -Value @("listen_addresses='127.0.0.1'","port=$dbPort")
 }
-& (Join-Path $pg 'pg_ctl.exe') -D $cluster status | Out-Null
-if($LASTEXITCODE) {
-    & (Join-Path $pg 'pg_ctl.exe') -D $cluster -l (Join-Path $local 'postgres.log') -w start
-    if($LASTEXITCODE){throw 'No se pudo iniciar PostgreSQL.'}
-}
+Start-HappyDayDatabase (Join-Path $pg 'pg_ctl.exe') $cluster $local
 if(!(Test-Path -LiteralPath $ready)){
     $env:PGPASSWORD=$pass
+    $env:PGCONNECT_TIMEOUT='8'
     try {
-        $exists=& (Join-Path $pg 'psql.exe') -h 127.0.0.1 -p $dbPort -U happy_day -d postgres -A -t -c "SELECT 1 FROM pg_database WHERE datname='happy_day'"
+        $exists=& (Join-Path $pg 'psql.exe') -h 127.0.0.1 -p $dbPort -U happy_day -d postgres -w -A -t -c "SELECT 1 FROM pg_database WHERE datname='happy_day'"
         if($LASTEXITCODE){throw 'No se pudo conectar a PostgreSQL.'}
         if($exists -ne '1'){
-            & (Join-Path $pg 'createdb.exe') -h 127.0.0.1 -p $dbPort -U happy_day happy_day
+            & (Join-Path $pg 'createdb.exe') -h 127.0.0.1 -p $dbPort -U happy_day -w happy_day
             if($LASTEXITCODE){throw 'No se pudo crear la base local.'}
         }
-    }finally{Remove-Item Env:PGPASSWORD}
+    }finally{Remove-Item Env:PGPASSWORD,Env:PGCONNECT_TIMEOUT}
     if(!(Read-HappyDayValue 'APP_KEY')){
         & $php artisan key:generate --force
         if($LASTEXITCODE){throw 'No se pudo crear la clave local.'}
     }
-    & $php artisan migrate --seed --force
-    if($LASTEXITCODE){throw 'Falló la preparación de Laravel.'}
-    & $php artisan happyday:demo
-    if($LASTEXITCODE){throw 'Falló la creación de la demostración.'}
-    & $php artisan happyday:mostrador-demo
-    if($LASTEXITCODE){throw 'Falló la preparación de la caja de práctica.'}
-    if(!(Test-Path -LiteralPath $credentialFile)){
-        $env:HAPPY_DAY_OPERATOR_PASSWORD='HD-'+[Guid]::NewGuid().ToString('N')+'!'
-        try {
-            & $php artisan happyday:operator equipo@happyday.local
-            if($LASTEXITCODE){throw 'No se pudo crear el usuario local.'}
-            [IO.File]::WriteAllLines($credentialFile,@('Acceso al expediente real','Correo: equipo@happyday.local',('Contraseña: '+$env:HAPPY_DAY_OPERATOR_PASSWORD)),$utf8)
-        }finally{Remove-Item Env:HAPPY_DAY_OPERATOR_PASSWORD}
-    }
+    Update-HappyDay $project $local $php $false
     [IO.File]::WriteAllText($ready,'Listo',$utf8)
+} else {
+    Update-HappyDay $project $local $php $true
 }
+Start-HappyDayWorker $project $local $php
+$digest=[Security.Cryptography.SHA256]::Create()
+try { $fingerprint=-join ($digest.ComputeHash([Text.Encoding]::UTF8.GetBytes((Read-HappyDayValue 'APP_KEY'))) | ForEach-Object {$_.ToString('x2')}) }
+finally { $digest.Dispose() }
 function Test-Portal {
-    try { (Invoke-WebRequest -Uri "$base/up" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 }
+    try { (Invoke-WebRequest -Uri "$base/estado-local" -UseBasicParsing -TimeoutSec 2).Content.Trim() -eq $fingerprint }
     catch { $false }
 }
 if(!(Test-Portal)) {
+    $free=Get-LoopbackPort $httpPort
+    if($free -ne $httpPort){
+        $httpPort=$free
+        $base="http://127.0.0.1:$httpPort"
+        $updated=Get-Content -LiteralPath $envFile -Encoding utf8 | ForEach-Object {if($_.StartsWith('APP_URL=')){"APP_URL=$base"}else{$_}}
+        [IO.File]::WriteAllLines($envFile,[string[]]$updated,$utf8)
+    }
     $web=@('-d','opcache.file_cache_only=0','-S',("127.0.0.1:$httpPort"),'../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')
     Start-Process -FilePath $php -ArgumentList $web -WorkingDirectory (Join-Path $project 'public') -WindowStyle Hidden -RedirectStandardOutput (Join-Path $local 'http.log') -RedirectStandardError (Join-Path $local 'http-error.log')
     for($i=0;$i -lt 30 -and !(Test-Portal);$i++){Start-Sleep -Milliseconds 350}
@@ -113,4 +109,3 @@ if(!(Test-Portal)) {
 }
 Write-Output ("Aplicación disponible en "+$base)
 if(!$SinNavegador){ Start-Process "$base/inicio" }
-

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CobrarRequest;
 use App\Models\CaseFile;
 use App\Services\Operacion\Caja;
+use App\Services\Operacion\SolicitudesDevolucion;
 use App\Services\Operacion\CobrarVenta;
 use App\Services\Operacion\CobrarSaldo;
 use App\Services\Operacion\DevolverVenta;
@@ -24,6 +25,7 @@ class MostradorController extends Controller
     {
         Gate::authorize('posSell',$case);
         $actor=$request->user()->id;
+        $periodOpen=$case->periods()->where('status','open')->whereDate('starts_on','<=',today())->whereDate('ends_on','>=',today())->exists();
         $registers=DB::table('pos_registers')->where('case_id',$case->id)->where('active',true)->orderBy('name')->get();
         $shifts=DB::table('pos_shifts')->where('case_id',$case->id)->where('user_id',$actor)->latest('id')->limit(8)->get();
         $shift=$shifts->first(fn($item)=>in_array($item->status,['open','review'],true));
@@ -33,10 +35,10 @@ class MostradorController extends Controller
         $sales=DB::table('pos_sales')->where('case_id',$case->id)->where('user_id',$actor)->latest('id')->paginate(12);
         $labels=['cash'=>'Efectivo','card'=>'Tarjeta','transfer'=>'Transferencia','credit'=>'Crédito'];
         $openDebts=$shift?->status==='open' ? $debt->documents($case,$actor,$request->user()->can('posManage',$case))
-            ->orderBy('due_on')->limit(80)->get()->filter(fn($document)=>$document->posted() && bccomp($document->balance(),'0',2)>0) : collect();
+            ->orderBy('due_on')->orderBy('id')->paginate(40, ['*'], 'abonos')->withQueryString() : collect();
         $receivers=DB::table('memberships as m')->join('users as u','u.id','=','m.user_id')->where('m.case_id',$case->id)
-            ->where('m.user_id','!=',$actor)->whereIn('m.role',['cashier','owner'])->distinct()->orderBy('u.name')->get(['u.id','u.name']);
-        return view('mostrador.index',compact('case','registers','shifts','shift','items','sales','labels','openDebts','receivers')+['key'=>(string)Str::uuid()]);
+            ->where('m.user_id','!=',$actor)->whereNull('u.disabled_at')->where('m.role','cashier')->distinct()->orderBy('u.name')->get(['u.id','u.name']);
+        return view('mostrador.index',compact('case','registers','shifts','shift','items','sales','labels','openDebts','receivers','periodOpen')+['key'=>(string)Str::uuid()]);
     }
 
     public function open(Request $request,CaseFile $case,Caja $cash)
@@ -89,9 +91,30 @@ class MostradorController extends Controller
         return back()->with('status','Movimiento de efectivo guardado.');
     }
 
+    public function requestRefund(Request $request, CaseFile $case,int $sale,SolicitudesDevolucion $refunds)
+    {
+        Gate::authorize('posSell',$case);
+        $data = $request->validate(['line'=>'required|integer|min:1','key'=>'required|uuid',
+            'quantity'=>'required|decimal:0,4|gt:0|max:10000','method'=>'required|in:cash,card,transfer',
+            'disposition'=>'required|in:money,stock,waste','reason'=>'required|string|min:5|max:500']);
+        $refunds->request($case,$request->user()->id,$sale,$data);
+
+        return back()->with('status','Solicitud enviada a Administración.');
+    }
+
+    public function reviewRefund(Request $request,CaseFile $case,int $refund,SolicitudesDevolucion $refunds,DevolverVenta $returns)
+    {
+        Gate::authorize('posManage',$case);
+        $data = $request->validate(['decision'=>'required|in:approved,rejected','reason'=>'required|string|min:5|max:500']);
+        $refunds->review($case,$request->user()->id,$refund,$data,$returns);
+
+        return back()->with('status','Decisión de devolución guardada.');
+    }
+
     public function returns(Request $request,CaseFile $case,int $sale,DevolverVenta $returns)
     {
         Gate::authorize('posManage',$case);
+        abort_unless(\App\Support\BusinessWorkspace::technical(),403);
         $data=$request->validate(['shift'=>'required|integer|min:1','line'=>'required|integer|min:1','key'=>'required|uuid',
             'quantity'=>'required|decimal:0,4|gt:0|max:10000','method'=>'required|in:cash,card,transfer',
             'disposition'=>'required|in:money,stock,waste','reason'=>'required|string|min:5|max:500']);
@@ -102,8 +125,7 @@ class MostradorController extends Controller
     public function ticket(Request $request,CaseFile $case,int $sale)
     {
         $payload=$this->details($request,$case,$sale);
-        $shift=DB::table('pos_shifts')->where('case_id',$case->id)->where('user_id',$request->user()->id)->where('status','open')->value('id');
-        return view('mostrador.ticket',$payload+compact('shift')+['key'=>(string)Str::uuid()]);
+        return view('mostrador.ticket',$payload+['key'=>(string)Str::uuid()]);
     }
 
     public function pdf(Request $request,CaseFile $case,int $sale)
@@ -124,7 +146,7 @@ class MostradorController extends Controller
         $record=DB::table('academic_documents')->where('case_id',$case->id)->where('sale_id',$sale)->find($document);
         abort_unless($record,404);
         return response()->json(['identifier'=>$record->identifier,'status'=>$record->status,'kind'=>$record->kind,
-            'academic'=>json_decode($record->payload,true,512,JSON_THROW_ON_ERROR)],
+            'notice'=>FacturacionAcademica::LEGEND,'academic'=>json_decode($record->payload,true,512,JSON_THROW_ON_ERROR)],
             200,['Content-Disposition'=>'attachment; filename="'.$record->identifier.'.json"']);
     }
 
@@ -159,9 +181,10 @@ class MostradorController extends Controller
         $lines=DB::table('pos_sale_lines')->where('sale_id',$sale)->orderBy('id')->get();
         $tenders=DB::table('pos_tenders')->where('sale_id',$sale)->whereNull('return_id')->orderBy('id')->get();
         $returns=DB::table('pos_returns')->where('sale_id',$sale)->orderBy('id')->get();
+        $refundRequests=DB::table('pos_refund_requests')->where('case_id',$case->id)->where('sale_id',$sale)->latest('id')->get();
         $documents=DB::table('academic_documents')->where('sale_id',$sale)->latest('id')->get();
         $events=DB::table('academic_events')->whereIn('document_id',$documents->pluck('id'))->orderBy('id')->get()->groupBy('document_id');
-        return ['case'=>$case,'sale'=>$record,'lines'=>$lines,'tenders'=>$tenders,'returns'=>$returns,'documents'=>$documents,'events'=>$events,
+        return ['case'=>$case,'sale'=>$record,'lines'=>$lines,'tenders'=>$tenders,'returns'=>$returns,'documents'=>$documents,'events'=>$events,'refundRequests'=>$refundRequests,
             'methods'=>['cash'=>'Efectivo','card'=>'Tarjeta','transfer'=>'Transferencia','credit'=>'Crédito'],
             'legend'=>FacturacionAcademica::LEGEND];
     }

@@ -14,6 +14,9 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! \App\Support\BusinessWorkspace::technical()) {
+            throw new \RuntimeException('Usa una base aislada de pruebas.');
+        }
         $password = config('happyday.demo_password');
         if (! $password || strlen($password) < 12) {
             throw new RuntimeException('Define HAPPY_DAY_DEMO_PASSWORD con al menos 12 caracteres.');

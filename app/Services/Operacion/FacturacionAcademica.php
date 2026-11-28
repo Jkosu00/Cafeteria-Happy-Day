@@ -13,10 +13,12 @@ class FacturacionAcademica
 
     public function create(CaseFile $case,int $sale,string $kind,array $payload,?int $original=null): int
     {
-        abort_unless($case->scope==='demo',403);
-        $settings=DB::table('operations_settings')->where('case_id',$case->id);
-        $mode=$original ? 'accept' : ($settings->value('next_simulation') ?? 'accept');
-        if (!$original) $settings->update(['next_simulation'=>'accept','updated_at'=>now()]);
+        $mode = 'accept';
+        if (! $original && $case->scope === 'demo' && \App\Support\BusinessWorkspace::technical()) {
+            $settings = DB::table('operations_settings')->where('case_id', $case->id);
+            $mode = $settings->value('next_simulation') ?? 'accept';
+            $settings->update(['next_simulation' => 'accept', 'updated_at' => now()]);
+        }
         return DB::table('academic_documents')->insertGetId([
             'case_id'=>$case->id,'sale_id'=>$sale,'original_id'=>$original,
             'identifier'=>'SIM-'.Str::uuid(),'kind'=>$kind,'mode'=>$mode,'status'=>'pending',
@@ -36,7 +38,7 @@ class FacturacionAcademica
             $reason=match ($status) {
                 'rejected'=>'El caso de práctica exige documentar una corrección académica.',
                 'deferred'=>'Demora simulada. Recupera el mismo comprobante desde el historial.',
-                default=>'Procesado por el simulador local',
+                default=>'Comprobante generado localmente',
             };
             DB::table('academic_documents')->where('id',$id)->update(['status'=>$status,'updated_at'=>now()]);
             $this->event($id,$actor,$status,$reason);

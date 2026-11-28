@@ -1,56 +1,33 @@
 # Cafetería Happy Day
 
-Happy Day reúne el registro diario de caja, los libros contables, el costeo por periodo y la evaluación de inversiones. La aplicación usa PHP 8.4, Laravel, Blade, PostgreSQL 17 y Vite con Node 24. Los importes se registran en USD y las fechas siguen la hora de El Salvador.
+Aplicación de caja, compras, cocina, inventario, contabilidad y evaluación de inversiones. Usa Laravel, Blade, Vite y PostgreSQL. Trabaja en USD, con la hora de El Salvador y tema claro u oscuro.
 
-## Abrir en Windows
+## Windows
 
-En la instalación del Escritorio, ejecuta **Abrir Happy Day.cmd**. La aplicación responde de forma local en http://127.0.0.1:8765. Para practicar usa demo@happyday.local y HappyDay-2026!. La cuenta revisora demo es revision@happyday.local y Revision-HD-2026!. Abre **Ver acceso real.cmd** para consultar el acceso de operación real.
+1. Para instalar, extrae todo el paquete Windows x64 en una carpeta con permiso de escritura. Para actualizar, respalda los datos y conserva la ubicación de la instalación, su archivo `.env` y su directorio privado. En una instalación de desarrollo con Git, actualiza el código y sigue usando su iniciador.
+2. Abre **Abrir Happy Day.cmd**. El iniciador prepara PostgreSQL, aplica las migraciones de la versión, crea los perfiles iniciales y abre el navegador. Los comprobantes pendientes se procesan en segundo plano mientras se ejecuta el servicio.
+3. La persona responsable abre **Ver acceso real.cmd** y entrega cada acceso de forma individual. En el negocio, Administración puede habilitar usuarios personales y asignar o retirar cada responsabilidad en **Accesos del equipo**. Cada persona puede cambiar su contraseña desde el candado de la cabecera.
+4. En **Libros y períodos**, Contabilidad abre el mes de la primera jornada. Administración confirma el catálogo actual, sus presentaciones y precios, y Contabilidad valida el criterio de impuesto del comprobante académico. Las existencias ingresan mediante una recepción o un saldo inicial documentado.
 
-Para una instalación nueva sin herramientas de desarrollo, extrae **Happy-Day-Windows.zip** en una carpeta con permiso de escritura y ejecuta el mismo archivo **Abrir Happy Day.cmd**. En el primer inicio se crean la base PostgreSQL, la clave de Laravel y una cuenta operadora local con contraseña aleatoria. El portal muestra en consola su dirección local. Usa Windows x64 con el entorno de ejecución de Microsoft Visual C++ compatible con PHP 8.4. Las dependencias y los recursos frontend vienen compilados. La base y el disco privado se guardan bajo %LOCALAPPDATA%\CafeteriaHappyDayPortatil.
+En una instalación portátil los datos se guardan en `%LOCALAPPDATA%\CafeteriaHappyDayPortatil`, en una carpeta asociada a la ruta de extracción. En la instalación de desarrollo del Escritorio se guardan en `%LOCALAPPDATA%\CafeteriaHappyDay`. Los accesos iniciales se guardan en `accesos\inicio.json` dentro de ese directorio, con acceso para el usuario de Windows que realizó la instalación. Las contraseñas ya cambiadas se restablecen desde Administración. Cuando ningún administrador puede entrar, el responsable de la instalación puede usar el comando local `php artisan happyday:empresa <ruta-privada-del-archivo> --recuperar=owner` para recuperar la cuenta inicial. El resultado se guarda en el archivo privado.
 
-Conserva el archivo .env de cada instalación para conservar su APP_KEY y el acceso a la base. El archivo **Ver acceso real.cmd** abre las credenciales generadas de esa instalación. Usa cuentas individuales y asigna el rol Caja para el registro guiado o Contabilidad para la edición avanzada.
+## Docker
 
-## Operación de mostrador
+Copia `.env.example` como `.env`. Establece una contraseña PostgreSQL y una clave de aplicación persistente. Se puede generar la clave con `docker run --rm php:8.4-cli php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"` y asignarla a `APP_KEY`. Para actualizar conserva el archivo, los volúmenes y un respaldo vigente. Ejecuta `docker compose up --build -d`. Usa la dirección local configurada en `APP_URL`. El servicio `scheduler` revisa pendientes automáticamente.
 
-Abre **Mostrador** en el expediente de práctica para iniciar turno, cobrar y consultar el comprobante académico. Ejecuta `php artisan happyday:mostrador-demo` después de `php artisan happyday:demo` para preparar el catálogo sintético. **Compras e inventario** concentra pedidos, recepción y preparación. **Qué comprar** guarda el cálculo de demanda y un borrador de pedido. **Control diario** reúne turnos, cobros y conciliaciones.
+La persona responsable puede copiar `/app/storage/access/inicio.json` del servicio `app` con `docker compose cp` a un destino privado. Conserva el volumen `access-files` y no incluyas este archivo en repositorios ni entregables.
 
-La facturación de práctica se ejecuta en la propia aplicación. Las representaciones llevan la leyenda de simulación y usan identificadores SIM. Ejecuta `php artisan happyday:simular-pendientes` para recuperar solicitudes locales tras reiniciar. `php artisan schedule:work` mantiene la recuperación periódica durante la operación.
+## Controles y documentación
 
-El manual de esta ampliación se encuentra en `docs/entrega/Expansion operativa.md`.
+- [Guía por puesto y defensa](docs/entrega/Guia%20de%20uso%20y%20defensa.md)
+- [Flujos y pruebas operativas](docs/entrega/Expansion%20operativa.md)
+- [Arquitectura y defensa](docs/plan/11-codigo-y-defensa.md)
 
-## Código fuente e instalación con Docker
+Los comprobantes de mostrador indican **Simulación académica · sin validez fiscal**. Las facturas comerciales originales se adjuntan como evidencia externa. El programa genera el comprobante localmente. Las cifras de diagnóstico, como el promedio diario de ventas, se guardan como referencias estimadas. Los movimientos nuevos para la defensa se registran en una instalación separada, con sus propias credenciales, base y archivos.
 
-**Happy-Day-Codigo-Fuente.zip** contiene las migraciones, Blade, servicios, pruebas y archivos de dependencias. Las credenciales, los datos y los respaldos se generan en cada instalación. Extrae la carpeta, copia .env.example a .env y define DB_PASSWORD. Para precargar la demostración define también HAPPY_DAY_DEMO_PASSWORD con al menos 12 caracteres.
+## Desarrollo y pruebas
 
-~~~powershell
-Copy-Item .env.example .env
-docker compose up -d db
-docker compose build app
-docker compose run --rm app php artisan key:generate --show
-# Guarda la clave devuelta en APP_KEY dentro de .env.
-docker compose run --rm app php artisan migrate --seed --force
-docker compose run --rm app php artisan happyday:demo
-docker compose run --rm app php artisan happyday:mostrador-demo
-docker compose run --rm app php artisan happyday:operator equipo@happyday.local
-docker compose up -d app
-~~~
+Con PHP y Composer, ejecuta `composer install`. Con Node y npm, ejecuta `npm ci` y `npm run build`. Usa una base **PostgreSQL separada** cuyo nombre termine en `_test`. En el Escritorio, ejecuta `powershell -File .\scripts\Pruebas-HappyDay.ps1`. Configura una base independiente antes de correr pruebas en Docker.
 
-Para una segunda instancia usa un nombre de proyecto distinto en Compose y configura HAPPY_DAY_PG_PORT, HAPPY_DAY_HTTP_PORT y APP_URL con puertos libres. El contenedor app se conecta a db:5432. Para instalación nativa usa Composer, PHP 8.4 con BCMath, archivos, gd, intl, mbstring, pdo_pgsql y zip, más PostgreSQL 17 y Node 24. Ejecuta composer install, php artisan key:generate, php artisan migrate --seed, npm ci y npm run build. Arranca con php artisan serve apuntando a localhost. La app sirve los recursos de Vite desde su propia instalación.
-
-## Pruebas y mantenimiento
-
-En la instalación del Escritorio usa **scripts/Pruebas-HappyDay.ps1**. Para Docker Compose crea una base de pruebas y selecciona su nombre al lanzar la suite. Sustituye happy_day por el usuario PostgreSQL que hayas elegido en .env.
-
-~~~powershell
-docker compose exec -T db createdb -U happy_day happy_day_test
-docker compose run --rm -T -e DB_DATABASE=happy_day_test -e APP_ENV=testing app sh -ec 'touch .env && php artisan test'
-~~~
-
-En una instalación nativa prepara los recursos con npm ci y npm run build, crea happy_day_test y ejecuta php artisan test con esa base. El script **scripts/Verificar-Navegador.ps1** crea la base separada happy_day_browser. Acepta la ruta del paquete Playwright con -Playwright y la de Chromium o Edge con -Navegador.
-
-El comando happyday:demo precarga septiembre de control, octubre de práctica y el dossier económico. El mes operativo distribuye las ventas estimadas entre 30 días y declara el detalle sintético. Los lotes se conservan en **Costeo histórico** y la precarga opcional usa happyday:demo --historico. Las evaluaciones anteriores conservan sus nombres e importes.
-
-Para respaldar, ejecuta php artisan happyday:backup seguido de una carpeta privada. El ZIP contiene la base y el disco privado. Conserva aparte la clave APP_KEY original. Para comprobar la restauración de una copia con demostración usa scripts/Verificar-Restauracion.php.
-
-El recorrido de uso y los puntos para la defensa están en docs/entrega/Guia de uso y defensa.md. La evaluación de bibliotecas, atribuciones y ubicación de estilos está en docs/entrega/Decisiones de diseño.md.
+Los comandos `happyday:demo` y `happyday:mostrador-demo` requieren el entorno de pruebas y una base aislada. `scripts/Verificar-Navegador.ps1` configura una base de navegador y genera sus credenciales en memoria. Para la recuperación de una copia anterior usa `scripts/Verificar-Restauracion.php` con un respaldo y `--migrate`.
 

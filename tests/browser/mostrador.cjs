@@ -19,7 +19,7 @@ const { randomUUID } = require('node:crypto');
         const shot=async name=>{if(output) await page.screenshot({path:path.join(output,name+'.png')});};
         await page.goto(base+'/login');
         await page.getByLabel('Correo electrónico').fill(process.env.HAPPY_DAY_BROWSER_EMAIL || 'demo@happyday.local');
-        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD || 'HappyDay-2026!');
+        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD);
         await page.getByRole('button',{name:'Entrar',exact:true}).click();
         await page.waitForURL(/\/casos\/\d+$/);
         const home=page.url();

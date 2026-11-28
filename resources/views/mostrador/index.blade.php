@@ -2,10 +2,11 @@
 @section('title','Mostrador')
 @section('content')
 <header class="page-head">
-<div><h1>Mostrador</h1><p>{{ $shift?->status==='open' ? 'Turno abierto · '.$shift->business_on : 'Abre tu turno para cobrar.' }}</p></div>
+<div><h1>{{ $shift?->status==='open' && $shift->business_on===today()->toDateString() ? 'Vender' : 'Mi turno' }}</h1><p>{{ $shift?->status==='open' ? 'Turno abierto · '.$shift->business_on : 'Abre tu turno para cobrar.' }}</p></div>
 <div class="actions">@can('posInspect',$case)<a class="btn btn-secondary" href="{{ route('pos.overview',$case) }}">Control diario</a>@endcan
 @can('posManage',$case)<a class="btn btn-secondary" href="{{ route('pos.settings',$case) }}">Configurar caja</a>@endcan</div>
 </header>
+@if(!$periodOpen)<p class="notice notice-info">Pide a Contabilidad que abra el periodo de hoy antes de registrar ventas.</p>@endif
 
 @if($shift?->status==='open' && $shift->business_on===today()->toDateString())
 <section class="pos-workbench" data-pos data-restore='{{ json_encode(old('lines',[]),JSON_THROW_ON_ERROR) }}'>
@@ -43,10 +44,9 @@
 <label>Efectivo entregado USD<input name="payments[0][received]" inputmode="decimal" type="number" min="0" step=".01" value="{{ old('payments.0.received') }}" data-pos-received></label>
 <p class="muted">Vuelto <strong data-pos-change aria-live="polite">USD 0.00</strong> · <span data-pos-balance></span></p>
 
-@if($case->scope==='demo')
 <details @if(old('document')==='credit_fiscal') open @endif><summary>Comprobante académico</summary>
 <label>Tipo de comprobante<select name="document" data-pos-document>
-<option value="invoice">Factura electrónica de práctica</option><option value="credit_fiscal" @selected(old('document')==='credit_fiscal')>Crédito fiscal de práctica</option>
+<option value="invoice">Comprobante de venta</option><option value="credit_fiscal" @selected(old('document')==='credit_fiscal')>Comprobante con receptor ficticio</option>
 </select></label>
 <div class="form-row" data-pos-receiver hidden>
 <label>Razón social ficticia<input name="receiver[name]" maxlength="140" value="{{ old('receiver.name') }}"></label>
@@ -54,7 +54,6 @@
 <label>Actividad ficticia<input name="receiver[activity]" maxlength="140" value="{{ old('receiver.activity') }}"></label>
 <label>Dirección ficticia<input name="receiver[address]" maxlength="160" value="{{ old('receiver.address') }}"></label>
 </div></details>
-@endif
 <button class="btn btn-primary" type="submit" data-pos-submit data-busy-label="Guardando venta…">Cobrar</button>
 <noscript><p>Activa JavaScript para usar el carrito de mostrador.</p></noscript>
 </form>
@@ -79,7 +78,7 @@
 <label>Medio<select name="method"><option value="cash">Efectivo</option><option value="transfer">Transferencia</option></select></label>
 @if($case->scope==='real')<label>Número de respaldo en Documentos<input name="evidence" type="number" min="1" required></label>@endif
 <button class="btn btn-secondary">Registrar abono</button>
-</form></details></section>
+</form></details>@include('layouts.pagination',['items'=>$openDebts])</section>
 @endif
 @if($shift?->status==='open')
 <section class="panel"><h2>Contar caja</h2><p>Cuenta el efectivo y verifica tarjeta y transferencias antes de consultar la diferencia.</p>

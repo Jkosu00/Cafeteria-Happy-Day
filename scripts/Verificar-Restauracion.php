@@ -38,7 +38,7 @@ try {
             ['DB_DATABASE'=>$localName]);
         $migrate->setTimeout(120)->mustRun();
         $applied=DB::table('migrations')->where('migration','like','2026_01_03_%')->count();
-        if($applied<2 || $before!==$counts()) throw new RuntimeException('La migración alteró el inventario de registros históricos o no se registró en la base restaurada.');
+        if($applied<5 || $before!==$counts()) throw new RuntimeException('La migración alteró el inventario de registros históricos o no se registró en la base restaurada.');
         printf("Migración en base restaurada verificada en %d tablas históricas.
 ",count($before));
     }

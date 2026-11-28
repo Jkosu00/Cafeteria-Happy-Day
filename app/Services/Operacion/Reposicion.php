@@ -46,10 +46,12 @@ class Reposicion
             $usable=(string)$lots->sum('quantity');
             $available=bcsub($usable,$data['reserved'] ?? '0',4);
             if(bccomp($available,'0',4)<0) $available='0.0000';
-            $commitments=DB::table('stock_orders as o')->join('stock_order_lines as l','l.order_id','=','o.id')
-                ->where('o.case_id',$case->id)->where('l.item_id',$item->id)->whereIn('o.status',['approved','partial'])
+            $incoming=DB::table('stock_orders as o')->join('stock_order_lines as l','l.order_id','=','o.id')
+                ->where('o.case_id',$case->id)->where('l.item_id',$item->id)->whereIn('o.status',['approved','partial','draft'])
                 ->where('o.expected_on','>=',$today)->whereColumn('l.accepted','<','l.quantity')->orderBy('o.expected_on')
-                ->selectRaw('o.id,o.expected_on,(l.quantity-l.accepted)*l.factor AS quantity')->get();
+                ->selectRaw('o.id,o.status,o.expected_on,(l.quantity-l.accepted)*l.factor AS quantity')->get();
+            $commitments=$incoming->whereIn('status',['approved','partial'])->values();
+            $pendingApproval=$incoming->where('status','draft')->values();
             $onTime='0.0000';
             foreach($commitments as $order) if($order->expected_on<=$data['end']) $onTime=bcadd($onTime,$order->quantity,4);
             $calculation=self::calculate($data['daily'],$days,$data['safety'],$available,$onTime,$item->pack);
@@ -63,6 +65,9 @@ class Reposicion
                     $held=bcsub($held,$out,4);
                 }
                 unset($lot);
+            }
+            foreach($commitments->where('expected_on',$today) as $expectedToday) {
+                $remaining[]=['id'=>null,'remaining'=>$expectedToday->quantity,'expiry'=>null];
             }
             $firstShortage=null;
             $projectedMissing='0.0000';
@@ -104,7 +109,7 @@ class Reposicion
                 'early_shortage'=>$firstShortage!==null && $firstShortage<$data['arrival'],
                 'free'=>$available,'incoming'=>$onTime,'days'=>$days,'projection'=>$projections,
                 'uncovered'=>max(0,(float)bcsub($calculation['need'],bcmul((string)$requested,$item->pack,4),4)),
-                'input'=>$data,'sample'=>$sample,'commitments'=>$commitments->all()];
+                'input'=>$data,'sample'=>$sample,'commitments'=>$commitments->all(),'pending_approval'=>$pendingApproval->all()];
             $json=json_encode($snapshot,JSON_THROW_ON_ERROR);
             $fingerprint=hash('sha256',$json);
             $existing=DB::table('stock_suggestions')->where('case_id',$case->id)->where('fingerprint',$fingerprint)->value('id');

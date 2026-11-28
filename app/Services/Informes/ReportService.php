@@ -31,7 +31,7 @@ class ReportService
 
     public function controls(Run $run)
     {
-        return $run->controls()->with('evidence')->latest('id')->get()
+        return $run->controls()->with(['evidence','reviewer:id,name'])->latest('id')->get()
             ->unique(fn ($control) => $control->alternative.'.'.$control->indicator)->values();
     }
 

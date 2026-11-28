@@ -89,6 +89,7 @@ class ControlExistencias
                 $value+=$this->stock->remove($case,$actor,$lot,$quantity,$date,$data['destination'],$reference,$data['reason']);
                 $remaining=bcsub($remaining,$quantity,4);
             }
+            if ($data['destination'] === 'waste') DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)->update(['loss_stage'=>$data['stage'] ?? null]);
             if($value) $this->book->post($case,$actor,$date,$reference,'Disposición al cerrar la tanda','other',
                 [$data['destination']==='waste' ? '5106':'5104'=>$value],['1104'=>$value],'production_close');
             $moves=DB::table('stock_moves')->whereIn('lot_id',DB::table('stock_lots')->where('preparation_id',$id)->select('id'));
@@ -160,8 +161,9 @@ class ControlExistencias
                     'origin_id'=>$lotId,'supplier_id'=>$lot->supplier_id,'receipt_id'=>$lot->receipt_id,'preparation_id'=>$lot->preparation_id,
                     'external_lot'=>$lot->external_lot,'expires_on'=>$lot->expires_on,'ownership'=>$lot->ownership,'blocked_at'=>$lot->blocked_at,
                 ]);
-            } elseif ($cost) {
-                $this->book->post($case,$actor,$date,$reference,'Merma de inventario','other',['5106'=>$cost],['1104'=>$cost],'waste');
+            } else {
+                DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)->update(['loss_stage'=>$data['stage'] ?? null]);
+                if ($cost) $this->book->post($case,$actor,$date,$reference,'Merma de inventario','other',['5106'=>$cost],['1104'=>$cost],'waste');
             }
         },3);
     }
