@@ -1,0 +1,64 @@
+const { chromium } = require(process.env.HAPPY_DAY_PLAYWRIGHT || 'playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+
+(async () => {
+    const base = process.env.HAPPY_DAY_BROWSER_URL || 'http://127.0.0.1:8765';
+    const screenshot = process.env.HAPPY_DAY_SCREENSHOTS;
+    if (screenshot) await fs.mkdir(screenshot,{recursive:true});
+    const browser = await chromium.launch(process.env.HAPPY_DAY_BROWSER_EXE ? {executablePath:process.env.HAPPY_DAY_BROWSER_EXE} : {});
+    const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'es-SV',colorScheme:'light'});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    try {
+        await page.goto(base+'/login');
+        await page.getByRole('button',{name:'Activar modo noche'}).click();
+        assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+        await page.reload({waitUntil:'load'});
+        assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+        if (screenshot) await page.screenshot({path:path.join(screenshot,'01-noche-acceso.png')});
+        await page.getByLabel('Correo electrónico').fill(process.env.HAPPY_DAY_BROWSER_EMAIL || 'demo@happyday.local');
+        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD || 'HappyDay-2026!');
+        await page.getByRole('button',{name:'Entrar'}).click();
+        await page.getByRole('heading',{name:'Resumen del expediente'}).waitFor();
+        assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+        if (screenshot) await page.screenshot({path:path.join(screenshot,'02-noche.png')});
+        await page.getByRole('button',{name:'Activar modo día'}).click();
+        assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+        await page.getByRole('link',{name:'Costos por lote'}).click();
+        assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+        await page.getByRole('link',{name:'LOTE-DEMO-030'}).click();
+        await page.getByText('USD 52.50',{exact:true}).waitFor();
+        await page.getByText('USD 1.75',{exact:true}).first().waitFor();
+        if (screenshot) await page.screenshot({path:path.join(screenshot,'05-lote.png')});
+        await page.getByRole('navigation').getByRole('link',{name:'Comparador'}).click();
+        const baseRun=page.getByRole('link',{name:'Caso base del dossier',exact:true}).first();
+        if(await baseRun.count()) await baseRun.click();
+        await page.getByRole('cell',{name:'228.31',exact:true}).waitFor();
+        await page.getByRole('cell',{name:'175.85',exact:true}).waitFor();
+        await page.getByRole('cell',{name:'138.95 estimado'}).waitFor();
+        await page.getByText('Decisión pendiente',{exact:true}).waitFor();
+        if (screenshot) await page.screenshot({path:path.join(screenshot,'06-comparador.png')});
+        await page.getByRole('button',{name:'Recalcular sensibilidad'}).click();
+        await page.getByRole('cell',{name:'-161.00',exact:true}).waitFor();
+        await page.getByRole('cell',{name:'-256.72',exact:true}).waitFor();
+        await page.getByRole('link',{name:/Ver la corrida original/}).click();
+        await page.getByRole('cell',{name:'228.31',exact:true}).waitFor();
+        await page.getByRole('navigation').getByRole('link',{name:'Informes'}).click();
+        await page.getByRole('link',{name:'Caso base del dossier',exact:true}).first().click();
+        await page.getByRole('button',{name:'Guardar informe PDF'}).click();
+        await page.getByRole('status').filter({hasText:'guardado con su instantánea'}).waitFor();
+        const download=page.waitForEvent('download');
+        await page.getByRole('link',{name:'Descargar PDF'}).first().click();
+        const pdf=await download;
+        if(screenshot) await pdf.saveAs(path.join(screenshot,'informe-demo.pdf'));
+        await page.getByRole('link',{name:'Modo defensa',exact:true}).click();
+        await page.getByRole('heading',{name:'Decisión de inversión'}).waitFor();
+        assert.equal(await page.locator('img[src*="logo-original"]').count(),0);
+        if (screenshot) await page.screenshot({path:path.join(screenshot,'07-defensa.png')});
+        assert.deepEqual(errors,[]);
+        console.log('Navegador: lote modelo, comparador R/C/A/B, sensibilidad, original inmutable, informe PDF y modo defensa.');
+    } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});
+

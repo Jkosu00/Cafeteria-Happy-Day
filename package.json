@@ -1,0 +1,19 @@
+{
+    "name": "cafeteria-happy-day",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite"
+    },
+    "dependencies": {
+        "bootstrap": "5.3.8",
+        "chart.js": "^4.5.1",
+        "lucide-static": "^0.577.0"
+    },
+    "devDependencies": {
+        "laravel-vite-plugin": "^3.1",
+        "sass": "^1.97.0",
+        "vite": "^8.0.0"
+    }
+}
