@@ -1,41 +1,30 @@
-# Guía de uso y defensa
+# Cafetería Happy Day · Guía por puesto
 
-En Windows, extrae todo el ZIP y abre **Abrir Happy Day.cmd**. Si usas la instalación del Escritorio, abre ese mismo archivo dentro de **Cafeteria Happy Day**. La cuenta de práctica es **demo@happyday.local** con la contraseña **HappyDay-2026!**. Para consultar el acceso al expediente real usa **Ver acceso real.cmd** en esa instalación. El botón de luna y sol recuerda el tema que elijas.
+Abre **Abrir Happy Day.cmd**. Inicia sesión con el correo y la contraseña que Administración te entregó. El icono de candado permite cambiar tu contraseña. El botón de sol y luna cambia el tema. Los importes aparecen en USD.
 
-Septiembre de 2026 conserva el control académico. Octubre de 2026 muestra una jornada reconstruida con documentos y operaciones sintéticos. Noviembre sirve para el ejemplo siguiente en una instalación recién creada.
+| Puesto | Al iniciar | Recorrido habitual |
+| --- | --- | --- |
+| Caja y atención | Mi turno o Vender | Abre turno con el fondo contado. Busca el producto, indica si es para llevar, distribuye el pago y comprueba el vuelto. Guarda el comprobante. En ventas recientes puedes reimprimir o solicitar reembolso. Envía el conteo de efectivo, tarjeta y transferencia. |
+| Recepción y cocina | Trabajo de hoy | Abre el pedido autorizado. Anota cantidad aceptada y rechazada, etiqueta y vencimiento. Inicia la tanda, declara porciones útiles y registra sobrantes al cerrar. Desde una partida puedes trasladar, contar o clasificar la merma. |
+| Administración | Resumen del negocio | Revisa ventas, turnos, diferencias y deudas. Genera un pedido en Compras e inventario y autorízalo. En Qué comprar revisa el cálculo, cambia cantidad o pospón. Confirma catálogo, decide devoluciones, administra accesos y responde a la recomendación de inversión. |
+| Contabilidad | Pendientes de conciliación | Comprueba los medios de pago por turno por separado. Para tarjeta registra la liquidación bancaria y la comisión. Vincula la factura externa a la recepción, consulta el asiento y abre la cuenta T. Mantén el archivo, la conciliación mensual y los estados en Libros y períodos. |
+| Análisis económico | Decisiones de inversión | Consulta las tandas con rendimiento y la merma clasificada. Registra supuestos y respaldo, arma escenarios, revisa VPN, TIR, CAUE y B/C. Emite un informe para que Administración pueda decidir. |
+| Revisión académica | Expediente de defensa | Abre la evaluación, comprueba el resultado con su fecha y versión. Adjunta una memoria independiente en Evidencias y registra el indicador, el resultado y el procedimiento. El sistema conserva la versión del análisis. |
 
-## Compra → asiento → estado financiero
+## Defensa de diez minutos
 
-1. En **Contabilidad**, abre noviembre de 2026. En **Hoy**, pulsa **Registrar compra**. Captura proveedor, concepto, fecha e importe de USD 100. Elige **A crédito**, indica el vencimiento y adjunta un comprobante.
-2. Pulsa **Revisar registro**. La propuesta carga inventario y abona proveedores. Pulsa **Confirmar registro**. En **Ver en cuenta T**, sigue el importe hasta el mayor. **Ver estados del periodo** abre la situación financiera.
-3. Desde el documento, pulsa **Pagar factura**. Confirma un abono de USD 40. El saldo baja de USD 100 a USD 60. Confirma otro de USD 60. El saldo llega a cero y ambos pagos quedan vinculados a la factura. Revisa proveedores y caja en la cuenta T.
-4. En el diario, localiza los movimientos importados sin asiento. Si descartas su borrador, aún debes resolver el movimiento o documentar la exclusión antes del cierre. Una corrección anterior que altera el arrastre marca los periodos posteriores para revisión. Los informes emitidos siguen disponibles.
+Usa la instalación independiente preparada para defensa. Mantén los accesos de cada puesto disponibles por separado y abre el periodo con Contabilidad antes del recorrido si se necesita trabajar con una fecha de otro mes.
 
-Para explicar el flujo, revisa `RegistroDiario.php`, `PublicarAsiento.php`, `RevisarArrastres.php`, `CerrarPeriodo.php` y `Libro.php` en `app/Services/Contabilidad`. La prueba `JornadaContableTest.php` está en `tests/Feature`.
+| Minuto | Cuenta | Qué mostrar |
+| --- | --- | --- |
+| 0–1 | Administración | Inicio del negocio, pedido de muslos y bebida, autorización y referencia de pedido. |
+| 1–2 | Recepción y cocina | Cantidad parcial, faltante y lote físico. Empieza una tanda y confirma el rendimiento. |
+| 2–4 | Caja | Abre turno, vende un combo, comprueba el vuelto y descarga el comprobante. Entrega el conteo. |
+| 4–5 | Cocina | Consulta insumo, porciones, venta, sobrantes y descarte. Indica si la merma ocurrió en almacenamiento o exhibición. |
+| 5–7 | Contabilidad | Adjunta factura externa, vincula al recibo, revisa saldo de proveedor y concilia los tres medios del turno. Sigue el asiento hasta una cuenta T. |
+| 7–8 | Análisis económico | Relaciona la tanda y la merma con un supuesto. Compara A, B, C y la referencia R y señala qué evidencia permite o bloquea la recomendación. |
+| 8–9 | Revisión | Presenta la memoria independiente o registra una observación y su fecha. |
+| 9–10 | Administración | Consulta el dinero de la venta, decide sobre la recomendación o déjala pendiente si la evidencia es insuficiente. |
 
-## Dato del periodo → costo respaldado
-
-1. Abre un mes en **Contabilidad** y entra en **Costos del periodo**. Octubre trae una ficha de práctica.
-2. Elige **Calcular con datos del periodo**. Registra materia prima consumida, mano de obra, indirectos y porciones terminadas. Si corresponde, incorpora inventarios y producción en proceso.
-3. Si falta una categoría, la ficha indica **Costo parcial**. Si tienes un costo unitario de una fuente, elige ese método, indica su origen y vincula el comprobante. **Ver respaldo** muestra lo utilizado.
-4. Consulta lotes existentes desde **Costeo histórico** al pie de la página.
-
-Revisa `app/Services/Contabilidad/CosteoPeriodo.php`, `app/Http/Controllers/CosteoPeriodoController.php` y `tests/Feature/CosteoPeriodoTest.php`.
-
-## Supuesto → flujo → recomendación
-
-1. Abre **Inversiones** y pulsa **Preparar decisión**. Escribe el servicio requerido, agrega las opciones y elige la referencia. Usa el menor costo anual para un servicio equivalente o el mayor VPN antes o después de impuestos.
-2. En **Costos y ahorro esperado**, captura un importe mensual, estima el ahorro como kg evitados × costo por kg o guarda el ahorro como desconocido. Un piloto que aumenta la merma se expresa con una cantidad negativa. Registra el periodo, la fuente y si el dato es estimado o medido.
-3. En el comparador revisa desembolso, ahorro mensual necesario y condiciones de la recomendación. Abre una opción para ver flujo anual, depreciación, impuesto y fuentes. Aplica sensibilidad al ahorro o a la energía. Puedes volver al escenario original. Con ahorro desconocido puedes calcular el costo equivalente y el umbral si ya tienes los datos de costo.
-4. En **Informes**, usa **Ver cálculo** para rastrear las cifras. Puedes emitir el PDF preliminar o abrir **Modo defensa**. Para practicar el contraste independiente usa **revision@happyday.local** con **Revision-HD-2026!**.
-
-Para defender el cálculo, revisa `GuardarCorrida.php`, `FlujoIncremental.php` y `CompararAlternativas.php` en `app/Services/Inversion`, además de `app/Services/Informes/ReportService.php`. Las pruebas están en `tests/Feature/InversionReutilizableTest.php` y `tests/Unit/Inversion/UmbralTest.php`.
-
-## Datos reales por completar
-
-Completa la carta firmada, comprobantes y conciliaciones empresariales, costos atribuibles, cotizaciones, capacidad y equivalencia del servicio. Las mediciones de merma y energía sustentan el ahorro incremental y el escenario de sensibilidad. El impuesto y el valor fiscal al retiro afectan el VPN después de impuestos. Un informe verificado también requiere contraste manual independiente.
-
-## Cómo repetir las pruebas
-
-Los comandos de instalación están en `README.md`. Ejecuta `php artisan test` contra una base PostgreSQL de pruebas. En Windows, `scripts/Verificar-Navegador.ps1` usa una base separada y acepta las rutas de Playwright, Edge y una carpeta de capturas. El archivo `docs/entrega/Decisiones de diseño.md` explica las bibliotecas, dónde se ajusta la interfaz y de dónde provienen las cifras sintéticas.
+Para repetir una jornada en otro puesto basta cerrar sesión y entrar con la cuenta correspondiente. El catálogo de la empresa identifica precios históricos y comprobaciones pendientes. Para la defensa anota en una hoja las referencias de pedido, recepción, partida, tanda, venta, turno, asiento y corrida.
 

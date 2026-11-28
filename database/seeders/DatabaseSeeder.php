@@ -5,16 +5,13 @@ namespace Database\Seeders;
 use App\Services\Inversion\OpcionesInversion;
 use App\Models\CaseFile;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Artisan;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->prepare('real', 'Expediente real');
-        if (config('happyday.operator_email') && config('happyday.operator_password')) {
-            Artisan::call('happyday:operator', ['email' => config('happyday.operator_email')], outputBuffer: $this->command?->getOutput());
-        }
+        $this->prepare('real', 'Cafetería Happy Day');
+        $this->call(BusinessCatalogSeeder::class);
     }
 
     public function prepare(string $scope, string $name): CaseFile

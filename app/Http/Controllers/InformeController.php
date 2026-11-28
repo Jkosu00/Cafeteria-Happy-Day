@@ -16,6 +16,10 @@ class InformeController extends Controller
 {
     public function index(Request $request, CaseFile $case, ReportService $service)
     {
+        if (! \App\Support\BusinessWorkspace::technical() && $request->user()->can('posManage',$case)
+            && !$request->user()->can('account',$case) && !$request->user()->can('evaluate',$case) && !$request->user()->can('review',$case)) {
+            return redirect()->route('investment.compare',$case);
+        }
         $runs = $case->runs()->with('scenarioVersion')->latest('id')->limit(40)->get();
         $run = $request->filled('run') ? $case->runs()->findOrFail($request->integer('run')) : $runs->first();
         $files = $case->evidence()->where('kind', 'manual')->orderBy('title')->get();
@@ -78,7 +82,7 @@ class InformeController extends Controller
     public function pdf(CaseFile $case, int $report)
     {
         $report = $case->reports()->findOrFail($report);
-        if ($report->audience === 'internal') {
+        if ($report->audience === 'internal' && !(request()->user()->can('evaluate',$case) && $report->user_id===request()->user()->id)) {
             Gate::authorize('privateEvidence', $case);
         }
         $options = new Options;
@@ -96,13 +100,19 @@ class InformeController extends Controller
 
     public function defense(CaseFile $case, int $run, ReportService $service)
     {
-        $run = $case->runs()->findOrFail($run);
+        $query = $case->runs();
+        if (! \App\Support\BusinessWorkspace::technical() && request()->user()->can('posManage',$case) && !request()->user()->can('evaluate',$case) && !request()->user()->can('review',$case)) {
+            $query->whereIn('id',$case->reports()->where('audience','defense')->select('run_id'));
+        }
+        $run = $query->findOrFail($run);
 
         return response()->view('informes.defense', ['data' => $service->defense($run)])->header('Cache-Control', 'private, no-store');
     }
 
     public function csv(CaseFile $case, int $run)
     {
+        $user = request()->user();
+        abort_unless(\App\Support\BusinessWorkspace::technical() || $user->can('account',$case) || $user->can('evaluate',$case) || $user->can('review',$case),403);
         $run = $case->runs()->findOrFail($run);
         $rows = $run->annualRows()->orderBy('alternative')->get();
 

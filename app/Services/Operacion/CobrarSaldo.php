@@ -14,7 +14,21 @@ class CobrarSaldo
 
     public function documents(CaseFile $case,int $actor,bool $all): Builder
     {
+        $posted = static function ($query, string $operation): void {
+            $query->from('entries as posted_entry')->selectRaw('1')
+                ->whereColumn('posted_entry.movement_id', $operation.'.movement_id')
+                ->where('posted_entry.status', 'published')->whereNull('posted_entry.reverses_id')
+                ->whereNotExists(fn ($reversal) => $reversal->from('entries as reversal')->selectRaw('1')
+                    ->whereColumn('reversal.reverses_id', 'posted_entry.id'));
+        };
+
         return $this->journal->openDocuments($case)->where('daily_operations.kind','sale')
+            ->whereExists(fn ($query) => $posted($query, 'daily_operations'))
+            ->where('daily_operations.amount', '>', function ($query) use ($posted) {
+                $query->from('daily_operations as applied')->selectRaw('COALESCE(SUM(applied.amount), 0)')
+                    ->whereColumn('applied.original_id', 'daily_operations.id')
+                    ->whereExists(fn ($entry) => $posted($entry, 'applied'));
+            })
             ->whereHas('movement',fn($q)=>$q->whereIn('id',function($query) use($case,$actor,$all){
                 $query->from('pos_sales as s')->join('entries as e','e.id','=','s.entry_id')
                     ->where('s.case_id',$case->id)->when(!$all,fn($q)=>$q->where('s.user_id',$actor))->select('e.movement_id');
@@ -28,12 +42,12 @@ class CobrarSaldo
             $shift=$this->cash->ownOpen($case,$actor,$data['shift']);
             $date=today()->toDateString();
             abort_unless($shift->business_on===$date,409,'Abre un turno de hoy para registrar el abono.');
-            $original=$this->documents($case,$actor,$all)->findOrFail($data['original']);
             $prior=$this->journal->existing($case,$data['key']);
             if($prior) {
                 abort_unless(DB::table('pos_tenders')->where('entry_id',$prior->id)->where('shift_id',$shift->id)->exists(),409);
                 return;
             }
+            $original=$this->documents($case,$actor,$all)->findOrFail($data['original']);
             $evidence=isset($data['evidence']) ? $case->evidence()->findOrFail($data['evidence'])->id : null;
             $method=$data['method'];
             $entry=$this->journal->create($case,[

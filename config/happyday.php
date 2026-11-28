@@ -6,6 +6,4 @@ return [
     'demo_email' => env('HAPPY_DAY_DEMO_EMAIL', 'demo@happyday.local'),
     'demo_password' => env('HAPPY_DAY_DEMO_PASSWORD'),
     'demo_review_password' => env('HAPPY_DAY_DEMO_REVIEW_PASSWORD'),
-    'operator_email' => env('HAPPY_DAY_OPERATOR_EMAIL'),
-    'operator_password' => env('HAPPY_DAY_OPERATOR_PASSWORD'),
 ];

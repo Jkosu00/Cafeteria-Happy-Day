@@ -7,7 +7,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 SOURCE_DIRS = ("app", "bootstrap", "config", "database", "lang", "resources", "routes", "scripts", "tests", ".github", "docs/entrega")
 SOURCE_FILES = (".env.example", ".gitignore", ".dockerignore", ".gitattributes", ".editorconfig", ".npmrc",
                 "artisan", "AGENTS.md", "README.md", "composer.json", "composer.lock", "package.json",
-                "package-lock.json", "vite.config.js", "phpunit.xml", "compose.yaml", "Dockerfile", "docs/plan/11-codigo-y-defensa.md")
+                "package-lock.json", "vite.config.js", "VERSION", "phpunit.xml", "compose.yaml", "Dockerfile", "docs/plan/11-codigo-y-defensa.md")
 
 def source_files():
     yield from (PROJECT / name for name in SOURCE_FILES)

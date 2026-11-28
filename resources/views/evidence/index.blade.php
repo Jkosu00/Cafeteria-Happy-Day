@@ -10,7 +10,7 @@
 <label>Mes del documento<input type="month" name="month" value="{{ request('month') }}"></label><button class="btn btn-primary">Buscar</button></form>
 <div class="group-title"><h2>Archivo</h2><span class="meta">{{ $files->total() }} documentos</span></div>
 <div class="table-wrap"><table><thead><tr><th>Anexo</th><th>Origen</th><th>Archivo</th></tr></thead><tbody>
-@forelse($files as $file)<tr><th>#{{ $file->id }} · {{ $file->title }}<br><small>{{ \App\Models\Evidence::kinds()[$file->kind] }}</small></th><td>{{ $file->origin }} · {{ $file->locator }}<br><small>{{ $file->document_date?->format('d/m/Y') ?? 'Fecha pendiente' }}</small></td><td>@can('privateEvidence',$case)<a href="{{ route('evidence.download',[$case,$file]) }}">Descargar</a>@else Privado @endcan</td></tr>
+@forelse($files as $file)<tr><th>#{{ $file->id }} · {{ $file->title }}<br><small>{{ \App\Models\Evidence::kinds()[$file->kind] }}</small></th><td>{{ $file->origin }} · {{ $file->locator }}<br><small>{{ $file->document_date?->format('d/m/Y') ?? 'Fecha pendiente' }}</small></td><td><a href="{{ route('evidence.download',[$case,$file]) }}">Descargar</a>@can('account',$case)<form method="post" action="{{ route('evidence.visibility',[$case,$file]) }}">@csrf @method('PATCH')<input type="hidden" name="share" value="{{ $file->restricted ? 1 : 0 }}"><button class="btn btn-secondary">{{ $file->restricted ? 'Compartir con análisis y revisión' : 'Restringir respaldo' }}</button></form>@endcan</td></tr>
 @empty<tr><td colspan="3">Todavía no hay anexos.</td></tr>@endforelse
 </tbody></table></div>@include('layouts.pagination',['items'=>$files])</section>
 @if(auth()->user()->can('support',$case) || auth()->user()->can('review',$case))
@@ -21,6 +21,7 @@
 <label>Archivo<input type="file" name="file" required accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx,.csv,.txt"></label><button class="btn btn-primary"><x-icon name="paperclip" /> Registrar archivo</button></form></details></section>
 @endif
 </div>
+@can('support',$case)
 <section class="panel"><h2>Datos que alimentan los cálculos</h2>
 @foreach($inputs as $datum)
 <details id="dato-{{ $datum->id }}"><summary>{{ $datum->label }} · {{ $datum->value===null ? 'Pendiente' : rtrim(rtrim($datum->value,'0'),'.').' '.$datum->unit }}</summary>
@@ -39,5 +40,6 @@
 </details>
 @endforeach
 </section>
+@endcan
 @endsection
 

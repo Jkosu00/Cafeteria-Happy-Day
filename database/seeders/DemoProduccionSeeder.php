@@ -11,6 +11,9 @@ class DemoProduccionSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! \App\Support\BusinessWorkspace::technical()) {
+            throw new \RuntimeException('Usa una base aislada de pruebas.');
+        }
         DB::transaction(function () {
             $case = CaseFile::where('scope', 'demo')->lockForUpdate()->firstOrFail();
             $period = $case->periods()->whereDate('starts_on', '2026-09-01')->firstOrFail();

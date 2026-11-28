@@ -24,7 +24,14 @@ class EvaluacionController extends Controller
         $periods=$case->periods()->where('status','closed')->where('review_required',false)->latest('starts_on')->get();
         $recent=$case->runs()->when($decision,fn($q)=>$q->whereHas('scenarioVersion',fn($s)=>$s->where('decision_id',$decision->id)))->latest('id')->first();
 
-        return view('inversion.index', compact('case','alternatives','inputs','files','periods','recent','decision','decisions'));
+        $preparations = DB::table('stock_preparations')->where('case_id',$case->id)->whereIn('status',['ready','closed'])
+            ->latest('id')->limit(6)->get(['id','label','portions','material_cost','conversion_cost']);
+        $storageLosses = DB::table('stock_moves as m')->join('stock_items as i','i.id','=','m.item_id')
+            ->where('m.case_id',$case->id)->where('m.kind','waste')->where('m.occurred_on','>=',today()->subDays(30)->toDateString())
+            ->selectRaw("COALESCE(m.loss_stage,'pending') AS stage,i.unit,-SUM(m.quantity) AS quantity,-SUM(m.value) AS cost")
+            ->groupByRaw("COALESCE(m.loss_stage,'pending'),i.unit")->get();
+
+        return view('inversion.index', compact('case','alternatives','inputs','files','periods','recent','decision','decisions','preparations','storageLosses'));
     }
 
     public function update(Request $request, CaseFile $case, int $alternative)
@@ -123,6 +130,15 @@ class EvaluacionController extends Controller
 
     public function compare(CaseFile $case, ?int $run = null)
     {
+        if (! \App\Support\BusinessWorkspace::technical() && request()->user()->can('posManage',$case) && !request()->user()->can('evaluate',$case)) {
+            $issued = $case->reports()->where('audience','defense')->select('run_id');
+            $runs = $case->runs()->with('scenarioVersion')->whereIn('id',$issued)->latest('id')->limit(30)->get();
+            $selected = $run === null ? $runs->first() : $case->runs()->with('scenarioVersion')->whereIn('id',$issued)->findOrFail($run);
+            $summary = $selected ? app(\App\Services\Informes\ReportService::class)->defense($selected) : null;
+            $approval = $selected ? DB::table('investment_approvals')->where('case_id',$case->id)->where('run_id',$selected->id)->first() : null;
+
+            return view('inversion.management', compact('case','runs','selected','summary','approval'));
+        }
         $runs = $case->runs()->with('scenarioVersion')->latest('id')->limit(30)->get();
         $selected = $run === null ? $runs->first() : $case->runs()->with('scenarioVersion')->findOrFail($run);
         $indicators = $selected ? $selected->indicators()->get()->keyBy('alternative') : collect();
@@ -152,6 +168,9 @@ class EvaluacionController extends Controller
     {
         Gate::authorize('posManage',$case);
         $saved=$case->runs()->with('scenarioVersion')->findOrFail($run);
+        if (! \App\Support\BusinessWorkspace::technical()) {
+            abort_unless($case->reports()->where('run_id',$saved->id)->where('audience','defense')->exists(),409,'Análisis debe emitir la recomendación antes de registrarla.');
+        }
         $options=array_keys($saved->scenarioVersion->snapshot['alternatives'] ?? []);
         $data=$request->validate(['alternative'=>['required',Rule::in($options)],
             'decision'=>'required|in:approve,hold,reject','reason'=>'required|string|min:10|max:1000']);

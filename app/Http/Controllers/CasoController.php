@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditEvent;
 use App\Models\CaseFile;
 use App\Models\User;
+use App\Support\BusinessWorkspace;
 use App\Services\Contabilidad\Jornada;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,10 @@ class CasoController extends Controller
 {
     public function index(Request $request)
     {
-        $cases = CaseFile::whereIn('id', DB::table('memberships')->where('user_id', $request->user()->id)->select('case_id'))->orderBy('scope')->get();
+        $cases = CaseFile::whereIn('id', DB::table('memberships')->where('user_id', $request->user()->id)->select('case_id'))->when(!BusinessWorkspace::technical(), fn ($query) => $query->where('scope', 'real'))->orderBy('scope')->get();
+        if (!BusinessWorkspace::technical() && $cases->isEmpty()) {
+            abort(403, 'Pide a Administración que habilite tu puesto de trabajo.');
+        }
         if ($cases->count() === 1) {
             return redirect()->route('cases.show', $cases->first());
         }
@@ -27,9 +31,12 @@ class CasoController extends Controller
 
     public function show(Request $request, CaseFile $case,Jornada $jornada)
     {
-        if (!$request->user()->can('financialView',$case)) {
+        if (!BusinessWorkspace::technical()) {
+            return redirect()->route(BusinessWorkspace::home($request->user(), $case), $case);
+        }
+        if (!$request->user()->can('bookRead',$case)) {
             if ($request->user()->can('posSell',$case)) return redirect()->route('pos.index',$case);
-            if ($request->user()->can('stockOperate',$case)) return redirect()->route('stock.index',$case);
+            if ($request->user()->can('stockRead',$case)) return redirect()->route('stock.index',$case);
         }
         $period=$request->validate(['period'=>'nullable|integer|min:1'])['period'] ?? null;
         return view('cases.show',['case'=>$case]+$jornada->panel($case,$period===null ? null : (int)$period));
@@ -60,7 +67,7 @@ class CasoController extends Controller
     public function team(CaseFile $case)
     {
         Gate::authorize('manage', $case);
-        $members = DB::table('memberships')->join('users', 'users.id', '=', 'memberships.user_id')->where('case_id', $case->id)
+        $members = DB::table('memberships')->join('users', 'users.id', '=', 'memberships.user_id')->where('case_id', $case->id)->whereNull('users.disabled_at')
             ->orderBy('users.name')->select('users.id', 'users.name', 'users.email', 'memberships.role')->get();
         $audit = AuditEvent::where('case_id', $case->id)->latest('id')->limit(35)->get();
 
@@ -70,12 +77,15 @@ class CasoController extends Controller
     public function grant(Request $request, CaseFile $case)
     {
         Gate::authorize('manage', $case);
-        $roles = ['admin', 'accounting', 'engineering', 'owner', 'reviewer', 'cashier','stock'];
+        $roles = BusinessWorkspace::technical() ? ['admin', ...array_keys(BusinessWorkspace::ROLES)] : array_keys(BusinessWorkspace::ROLES);
         $data = $request->validate(['name' => 'required|string|max:150', 'email' => 'required|email|max:180',
-            'password' => 'nullable|string|min:12|max:128', 'roles' => 'required|array|min:1', 'roles.*' => ['required', Rule::in($roles)]]);
+            'password' => 'nullable|string|min:12|max:72', 'roles' => 'required|array|min:1', 'roles.*' => ['required', Rule::in($roles)]]);
         DB::transaction(function () use ($request, $case, $data) {
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $email = mb_strtolower($data['email']);
+            if (in_array($email, BusinessWorkspace::retiredEmails(), true)) {
+                throw ValidationException::withMessages(['email' => 'Ingresa el correo individual de la persona.']);
+            }
             $user = User::where('email', $email)->first();
             if (! $user && empty($data['password'])) {
                 throw ValidationException::withMessages(['password' => 'Define una contraseña para la cuenta nueva.']);
@@ -90,16 +100,56 @@ class CasoController extends Controller
         return back()->with('status', 'Permisos del expediente actualizados.');
     }
 
-    public function revoke(Request $request, CaseFile $case, int $member)
+    public function revoke(Request $request, CaseFile $case, int $member, string $role)
     {
         Gate::authorize('manage', $case);
-        abort_if($member === $request->user()->id, 422, 'Conserva tu propio acceso de administrador.');
-        DB::transaction(function () use ($case, $member, $request) {
-            $user = User::findOrFail($member);
-            DB::table('memberships')->where('case_id', $case->id)->where('user_id', $member)->delete();
-            $case->audit($request->user()->id,'equipo.acceso_revocado',$user);
+        abort_unless(in_array($role, ['admin', ...array_keys(BusinessWorkspace::ROLES)], true), 404);
+        DB::transaction(function () use ($case, $member, $request, $role) {
+            CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $memberships = DB::table('memberships')->where('case_id', $case->id);
+            $removed = (clone $memberships)->where('user_id', $member)->where('role', $role)->delete();
+            abort_unless($removed, 404);
+            $hasManagement = (clone $memberships)->join('users', 'users.id', '=', 'memberships.user_id')
+                ->whereIn('role', ['admin', 'owner'])->whereNull('users.disabled_at')
+                ->whereNotIn('users.email', BusinessWorkspace::retiredEmails())->exists();
+            if (! $hasManagement) {
+                throw ValidationException::withMessages(['roles' => 'Conserva al menos una persona con acceso administrativo.']);
+            }
+            $case->audit($request->user()->id, 'equipo.rol_retirado', User::findOrFail($member), ['role' => $role]);
         });
 
-        return back()->with('status','Acceso revocado.');
+        return redirect()->route('home')->with('status', 'Responsabilidad retirada.');
+    }
+
+    public function resetPassword(Request $request, CaseFile $case, int $member)
+    {
+        Gate::authorize('manage', $case);
+        abort_unless(DB::table('memberships')->where('case_id', $case->id)->where('user_id', $member)->exists(), 404);
+        $data = $request->validate(['password' => 'required|string|min:12|max:72|confirmed', 'current_password' => 'required|current_password']);
+        $user = User::findOrFail($member);
+        abort_unless(BusinessWorkspace::admits($user), 404);
+        $this->savePassword($request, $case, $user, $data['password']);
+
+        return back()->with('status', 'Contraseña actualizada. Entrégala en privado.');
+    }
+
+    public function changePassword(Request $request, CaseFile $case)
+    {
+        $data = $request->validate(['password' => 'required|string|min:12|max:72|confirmed', 'current_password' => 'required|current_password']);
+        $this->savePassword($request, $case, $request->user(), $data['password']);
+
+        return back()->with('status', 'Contraseña actualizada.');
+    }
+
+    private function savePassword(Request $request, CaseFile $case, User $user, string $password): void
+    {
+        DB::transaction(function () use ($request, $case, $user, $password) {
+            $user->forceFill(['password' => Hash::make($password), 'remember_token' => null])->save();
+            if (config('session.driver') === 'database') {
+                DB::table(config('session.table'))->where('user_id', $user->id)
+                    ->where('id', '<>', $request->session()->getId())->delete();
+            }
+            $case->audit($request->user()->id, 'equipo.clave_actualizada', $user);
+        });
     }
 }

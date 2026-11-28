@@ -18,10 +18,13 @@ use App\Http\Controllers\RegistroDiarioController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/inicio');
-Route::middleware('auth')->group(function () {
+Route::get('/estado-local', fn () => response(hash('sha256', (string) config('app.key')))
+    ->header('Cache-Control','no-store'));
+Route::middleware(['auth', \App\Http\Middleware\ActiveBusinessUser::class])->group(function () {
     Route::get('/inicio', [CasoController::class, 'index'])->name('home');
     Route::prefix('casos/{case}')->middleware('can:view,case')->group(function () {
         Route::get('/', [CasoController::class, 'show'])->name('cases.show');
+        Route::get('/conciliaciones', [OperacionController::class, 'overview'])->middleware('can:account,case')->name('accounting.home');
         Route::prefix('mostrador')->group(function () {
             Route::get('/',[MostradorController::class,'index'])->name('pos.index');
             Route::post('/turnos',[MostradorController::class,'open'])->name('pos.open');
@@ -42,10 +45,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/configuracion',[OperacionController::class,'settings'])->name('pos.settings');
             Route::post('/configuracion',[OperacionController::class,'saveSettings'])->name('pos.settings.save');
             Route::post('/cajas',[OperacionController::class,'register'])->name('pos.register');
+            Route::post('/turnos/{shift}/conciliar', [OperacionController::class,'reviewTender'])->name('pos.tender.review');
+            Route::post('/ventas/{sale}/solicitar-devolucion', [MostradorController::class,'requestRefund'])->name('pos.refund.request');
+            Route::post('/solicitudes/{refund}/revisar', [MostradorController::class,'reviewRefund'])->name('pos.refund.review');
             Route::post('/conciliar-tarjeta',[OperacionController::class,'reconcile'])->name('pos.reconcile');
         });
         Route::prefix('inventario')->group(function () {
             Route::get('/',[AbastecimientoController::class,'index'])->name('stock.index');
+            Route::get('/historial/{kind}',[AbastecimientoController::class,'history'])->whereIn('kind',['pedidos','partidas','tandas'])->name('stock.history');
             Route::post('/pedidos',[AbastecimientoController::class,'createOrder'])->name('stock.create');
             Route::get('/pedidos/{order}',[AbastecimientoController::class,'order'])->name('stock.order');
             Route::post('/pedidos/{order}/autorizar',[AbastecimientoController::class,'approveOrder'])->name('stock.approve');
@@ -55,6 +62,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/partidas/{lot}/{action}',[AbastecimientoController::class,'control'])
                 ->whereIn('action',['block','count','supplier','transfer','waste'])->name('stock.control');
             Route::post('/conteos/{count}/aprobar',[AbastecimientoController::class,'approveCount'])->name('stock.count.approve');
+            Route::get('/preparaciones/{preparation}',[AbastecimientoController::class,'preparation'])->name('stock.preparation');
+            Route::post('/preparaciones/{preparation}/conversion',[AbastecimientoController::class,'conversion'])->name('stock.conversion');
             Route::post('/preparaciones',[AbastecimientoController::class,'start'])->name('stock.start');
             Route::post('/preparaciones/{preparation}/rendimiento',[AbastecimientoController::class,'finish'])->name('stock.finish');
             Route::post('/preparaciones/{preparation}/cerrar',[AbastecimientoController::class,'closePreparation'])->name('stock.preparation.close');
@@ -64,15 +73,19 @@ Route::middleware('auth')->group(function () {
             Route::get('/catalogo',[AbastecimientoController::class,'catalog'])->name('stock.catalog');
             Route::post('/catalogo/{kind}',[AbastecimientoController::class,'catalogSave'])->whereIn('kind',['item','supplier','location'])->name('stock.catalog.save');
         });
-        Route::get('/ficha', [CasoController::class, 'profile'])->middleware('can:financialView,case')->name('cases.profile');
+        Route::get('/ficha', [CasoController::class, 'profile'])->middleware('can:profileRead,case')->name('cases.profile');
         Route::patch('/ficha', [CasoController::class, 'update'])->name('cases.update');
         Route::get('/equipo', [CasoController::class, 'team'])->name('cases.team');
         Route::post('/equipo', [CasoController::class, 'grant'])->name('cases.grant');
-        Route::delete('/equipo/{member}', [CasoController::class, 'revoke'])->name('cases.revoke');
+        Route::delete('/equipo/{member}/{role}', [CasoController::class, 'revoke'])->name('cases.revoke');
+        Route::patch('/equipo/{member}/clave', [CasoController::class, 'resetPassword'])->name('cases.password');
+        Route::get('/mi-clave', fn (\App\Models\CaseFile $case) => view('cases.password', compact('case')))->name('account.password.form');
+        Route::patch('/mi-clave', [CasoController::class, 'changePassword'])->name('account.password');
 
-        Route::get('/evidencias', [EvidenciaController::class, 'index'])->middleware('can:financialView,case')->name('evidence.index');
+        Route::get('/evidencias', [EvidenciaController::class, 'index'])->middleware('can:evidenceRead,case')->name('evidence.index');
         Route::post('/evidencias', [EvidenciaController::class, 'store'])->name('evidence.store');
         Route::get('/evidencias/{evidence}/archivo', [EvidenciaController::class, 'download'])->name('evidence.download');
+        Route::patch('/evidencias/{evidence}/revision', [EvidenciaController::class, 'visibility'])->name('evidence.visibility');
         Route::patch('/datos/{input}', [EvidenciaController::class, 'updateInput'])->name('inputs.update');
 
         Route::get('/registro', [RegistroDiarioController::class, 'form'])->name('daily.form');
@@ -81,12 +94,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/saldos', [RegistroDiarioController::class, 'balances'])->name('daily.balances');
         Route::post('/movimientos/{movement}/excluir', [RegistroDiarioController::class, 'exclude'])->name('movements.exclude');
 
-        Route::get('/periodos', [PeriodoController::class, 'index'])->middleware('can:financialView,case')->name('periods.index');
+        Route::get('/periodos', [PeriodoController::class, 'index'])->middleware('can:bookRead,case')->name('periods.index');
         Route::post('/periodos', [PeriodoController::class, 'store'])->name('periods.store');
-        Route::get('/periodos/{period}', [PeriodoController::class, 'show'])->middleware('can:financialView,case')->name('periods.show');
-        Route::get('/periodos/{period}/mayor', [PeriodoController::class, 'ledger'])->middleware('can:financialView,case')->name('periods.ledger');
-        Route::get('/periodos/{period}/estados', [PeriodoController::class, 'worksheet'])->middleware('can:financialView,case')->name('periods.worksheet');
-        Route::get('/periodos/{period}/costos', [CosteoPeriodoController::class, 'show'])->middleware('can:financialView,case')->name('periods.cost');
+        Route::get('/periodos/{period}', [PeriodoController::class, 'show'])->middleware('can:bookRead,case')->name('periods.show');
+        Route::get('/periodos/{period}/mayor', [PeriodoController::class, 'ledger'])->middleware('can:bookRead,case')->name('periods.ledger');
+        Route::get('/periodos/{period}/estados', [PeriodoController::class, 'worksheet'])->middleware('can:bookRead,case')->name('periods.worksheet');
+        Route::get('/periodos/{period}/costos', [CosteoPeriodoController::class, 'show'])->middleware('can:costRead,case')->name('periods.cost');
         Route::post('/periodos/{period}/costos', [CosteoPeriodoController::class, 'store'])->name('periods.cost.store');
         Route::post('/periodos/{period}/conciliaciones', [PeriodoController::class, 'reconcile'])->name('periods.reconcile');
         Route::post('/periodos/{period}/estado', [PeriodoController::class, 'transition'])->name('periods.transition');
@@ -107,15 +120,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/movimientos/{movement}/preparar', [AsientoController::class, 'prepare'])->name('movements.prepare');
         Route::post('/movimientos/{movement}/respaldo', [ImportacionController::class, 'attach'])->name('movements.attach');
 
-        Route::get('/costos', [CostoController::class, 'index'])->middleware('can:financialView,case')->name('costs.index');
+        Route::get('/costos', [CostoController::class, 'index'])->middleware('can:costRead,case')->name('costs.index');
         Route::post('/costos/recetas', [CostoController::class, 'recipe'])->name('costs.recipe');
         Route::post('/costos/lotes', [CostoController::class, 'store'])->name('costs.store');
-        Route::get('/costos/lotes/{batch}', [CostoController::class, 'show'])->middleware('can:financialView,case')->name('costs.show');
+        Route::get('/costos/lotes/{batch}', [CostoController::class, 'show'])->middleware('can:costRead,case')->name('costs.show');
         Route::post('/costos/lotes/{batch}/lineas', [CostoController::class, 'line'])->name('costs.line');
         Route::post('/costos/lotes/{batch}/eventos', [CostoController::class, 'event'])->name('costs.event');
         Route::post('/costos/lotes/{batch}/mediciones', [CostoController::class, 'importEvents'])->name('costs.import');
 
-        Route::get('/inversion', [EvaluacionController::class, 'index'])->middleware('can:financialView,case')->name('investment.index');
+        Route::get('/inversion', [EvaluacionController::class, 'index'])->middleware('can:evaluate,case')->name('investment.index');
         Route::post('/inversion/decisiones', [DecisionController::class, 'store'])->name('decisions.store');
         Route::patch('/inversion/decisiones/{decision}', [DecisionController::class, 'update'])->name('decisions.update');
         Route::post('/inversion/decisiones/{decision}/opciones', [DecisionController::class, 'option'])->name('decisions.option');
@@ -124,17 +137,17 @@ Route::middleware('auth')->group(function () {
         Route::patch('/inversion/alternativas/{alternative}', [EvaluacionController::class, 'update'])->name('investment.update');
         Route::patch('/inversion/alternativas/{alternative}/activos', [ActivoController::class, 'update'])->name('investment.assets');
         Route::post('/inversion/corridas', [EvaluacionController::class, 'store'])->name('investment.run');
-        Route::get('/comparar/{run?}', [EvaluacionController::class, 'compare'])->middleware('can:financialView,case')->name('investment.compare');
+        Route::get('/comparar/{run?}', [EvaluacionController::class, 'compare'])->middleware('can:decisionRead,case')->name('investment.compare');
         Route::post('/comparar/{run}/aprobar',[EvaluacionController::class,'approve'])->name('investment.approve');
         Route::post('/comparar/{run}/sensibilidad', [EvaluacionController::class, 'sensitivity'])->name('investment.sensitivity');
 
         Route::post('/comparar/{run}/reemplazo', [EvaluacionController::class, 'replacement'])->name('investment.replacement');
 
-        Route::get('/informes', [InformeController::class, 'index'])->middleware('can:financialView,case')->name('reports.index');
+        Route::get('/informes', [InformeController::class, 'index'])->middleware('can:reportRead,case')->name('reports.index');
         Route::post('/corridas/{run}/controles', [InformeController::class, 'control'])->name('reports.control');
         Route::post('/corridas/{run}/informes', [InformeController::class, 'store'])->name('reports.store');
-        Route::get('/informes/{report}/pdf', [InformeController::class, 'pdf'])->middleware('can:financialView,case')->name('reports.pdf');
-        Route::get('/corridas/{run}/csv',[InformeController::class, 'csv'])->middleware('can:financialView,case')->name('reports.csv');
-        Route::get('/corridas/{run}/defensa',[InformeController::class, 'defense'])->middleware('can:financialView,case')->name('reports.defense');
+        Route::get('/informes/{report}/pdf', [InformeController::class, 'pdf'])->middleware('can:reportRead,case')->name('reports.pdf');
+        Route::get('/corridas/{run}/csv',[InformeController::class, 'csv'])->middleware('can:reportRead,case')->name('reports.csv');
+        Route::get('/corridas/{run}/defensa',[InformeController::class, 'defense'])->middleware('can:reportRead,case')->name('reports.defense');
     });
 });

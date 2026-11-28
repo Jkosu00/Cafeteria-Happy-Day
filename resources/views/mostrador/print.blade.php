@@ -5,11 +5,11 @@ h1{font-size:18px} h2{font-size:13px} table{width:100%;border-collapse:collapse}
 </style><body>
 @php($money=\App\Services\Operacion\Dinero::decimal(...))
 <h1>{{ $case->company }}</h1>
-<h2>{{ $case->scope==='demo' ? 'Comprobante de práctica' : 'Comprobante interno de mostrador' }} #{{ $sale->id }}</h2>
-@if($case->scope==='demo')<p class="notice">{{ $legend }}</p>@endif
+<h2>Comprobante de mostrador #{{ $sale->id }}</h2>
+<p class="notice">{{ $legend }}</p>
 <p>{{ $sale->business_on }}<br>{{ $sale->reference }}</p>
 @if($doc=$documents->first())
-<p>{{ $doc->identifier }} · {{ match($doc->status){'accepted'=>'Aceptado','deferred'=>'Demorado','rejected'=>'Rechazado','invalidated'=>'Invalidado',default=>'Pendiente'} }}<br>{{ $doc->kind==='credit_fiscal' ? 'Crédito fiscal de práctica' : 'Factura de práctica' }}</p>
+<p>{{ $doc->identifier }} · {{ match($doc->status){'accepted'=>'Aceptado','deferred'=>'Demorado','rejected'=>'Rechazado','invalidated'=>'Invalidado',default=>'Pendiente'} }}<br>{{ $doc->kind==='credit_fiscal' ? 'Comprobante con receptor ficticio' : 'Comprobante de venta' }}</p>
 @php($receiver=json_decode($doc->payload,true)['receiver'])
 @if($receiver)<p>Receptor ficticio · {{ $receiver['name'] }} · {{ $receiver['registration'] }}<br>{{ $receiver['activity'] }} · {{ $receiver['address'] }}</p>@endif
 @endif

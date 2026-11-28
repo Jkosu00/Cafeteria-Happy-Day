@@ -19,7 +19,7 @@ const fs = require('node:fs/promises');
         assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
         if (screenshot) await page.screenshot({path:path.join(screenshot,'01-noche-acceso.png')});
         await page.getByLabel('Correo electrónico').fill(process.env.HAPPY_DAY_BROWSER_EMAIL || 'demo@happyday.local');
-        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD || 'HappyDay-2026!');
+        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD);
         await page.getByRole('button',{name:'Entrar'}).click();
         await page.getByRole('heading',{name:'Resumen del expediente'}).waitFor();
         assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');

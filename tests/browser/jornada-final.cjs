@@ -16,7 +16,7 @@ const path=require('node:path');
     try {
         await page.goto(base+'/login');
         await page.getByLabel('Correo electrónico').fill(process.env.HAPPY_DAY_BROWSER_EMAIL || 'demo@happyday.local');
-        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD || 'HappyDay-2026!');
+        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD);
         await page.getByRole('button',{name:'Entrar'}).click();
         await page.getByRole('heading',{name:'Hoy en Happy Day'}).waitFor();
         const home=page.url();

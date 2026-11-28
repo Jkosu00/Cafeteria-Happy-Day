@@ -14,6 +14,9 @@ class DemoInversionSeeder extends Seeder
 {
     public function run(GuardarCorrida $service): void
     {
+        if (! \App\Support\BusinessWorkspace::technical()) {
+            throw new \RuntimeException('Usa una base aislada de pruebas.');
+        }
         DB::transaction(function () use ($service) {
             $case = CaseFile::where('scope', 'demo')->lockForUpdate()->firstOrFail();
             $prior = $case->runs()->with('scenarioVersion')->orderBy('id')->get()

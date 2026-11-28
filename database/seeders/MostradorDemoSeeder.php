@@ -13,6 +13,9 @@ class MostradorDemoSeeder extends Seeder
 {
     public function run(Kardex $stock,MayorOperativo $book): void
     {
+        if (! \App\Support\BusinessWorkspace::technical()) {
+            throw new \RuntimeException('Usa una base aislada de pruebas.');
+        }
         DB::transaction(function() use($stock,$book){
             $case=CaseFile::where('scope','demo')->lockForUpdate()->firstOrFail();
             $actor=User::where('email',config('happyday.demo_email'))->firstOrFail();

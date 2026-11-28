@@ -2,7 +2,7 @@
 @section('title','Preparar inversión')
 @section('content')
 @php $criteria=\App\Models\InvestmentDecision::criteria(); @endphp
-<header class="page-head"><div><h1>Preparar inversión</h1><p>Define el servicio y compara las opciones con la misma base.</p></div>
+<header class="page-head"><div><h1>Decisiones de inversión</h1><p>Define el servicio y compara las opciones con la misma base.</p></div>
 <a class="btn btn-primary" href="{{ $recent ? route('investment.compare',[$case,$recent]) : route('investment.compare',$case) }}"><x-icon name="chart-no-axes-combined" /> Comparar opciones</a></header>
 <div class="hd-option-picker" aria-label="Decisiones del expediente">
 @foreach($decisions as $item)<a href="{{ route('investment.index',[$case,'decision'=>$item->id]) }}" class="btn {{ $decision?->id===$item->id ? 'btn-primary' : 'btn-secondary' }}">{{ \Illuminate\Support\Str::limit($item->title,65) }}</a>@endforeach
@@ -125,5 +125,15 @@ $recover=(int)old('editing')===$alternative->id;
 @endif
 @endcan
 @endif
+<section class="panel"><h2>Costos de tandas y merma observada</h2>
+<p>Usa los respaldos y la unidad de medida para justificar supuestos. Solo la pérdida de almacenamiento puede respaldar un ahorro atribuible al congelador.</p>
+<div class="grid-2"><div><h3>Tandas con rendimiento</h3>
+@forelse($preparations as $batch)<p><a href="{{ route('stock.preparation',[$case,$batch->id]) }}">#{{ $batch->id }} · {{ $batch->label }}</a> · {{ $batch->portions }} porciones
+@if((float)$batch->portions>0) · {{ $batch->conversion_cost===null ? 'Materiales por porción' : 'Costo por porción' }} USD {{ number_format(($batch->material_cost+($batch->conversion_cost ?? 0))/100/(float)$batch->portions,2) }}@endif</p>
+@empty<p>Cuando Cocina confirme una tanda, su costo aparecerá aquí.</p>@endforelse
+</div><div><h3>Últimos 30 días</h3>
+@forelse($storageLosses as $loss)<p>{{ ['storage'=>'Almacenamiento','display'=>'Exhibición','preparation'=>'Preparación','other'=>'Otra etapa','pending'=>'Etapa pendiente'][$loss->stage] }} · {{ $loss->quantity }} {{ $loss->unit }} · USD {{ \App\Services\Operacion\Dinero::decimal($loss->cost) }}</p>
+@empty<p>Sin pérdidas clasificadas. Registra el periodo y la etapa antes de estimar ahorros.</p>@endforelse
+</div></div></section>
 @endsection
 

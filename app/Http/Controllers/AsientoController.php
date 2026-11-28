@@ -97,7 +97,8 @@ class AsientoController extends Controller
         $entry = $case->entries()->with('lines.account','movement.evidence','reversal','movement.dailyOperation.original.movement.entries.reversal','movement.dailyOperation.original.settlements.movement.entries.reversal','movement.dailyOperation.settlements.movement.entries.reversal','movement.entries.reversal')->findOrFail($entry);
         $period = $case->periods()->findOrFail($entry->period_id);
 
-        if (!request()->user()->can('financialView',$case)) {
+        abort_unless(request()->user()->can('bookRead',$case) || \App\Support\BusinessWorkspace::technical(),403);
+        if (!request()->user()->can('bookRead',$case)) {
             abort_unless($entry->user_id===request()->user()->id && $entry->movement?->dailyOperation,404);
         }
         $copyPeriod = $period->status === 'open' ? $period : $case->periods()->where('status','open')->latest('starts_on')->first();
@@ -107,7 +108,7 @@ class AsientoController extends Controller
             $sale=DB::table('pos_sales')->where('case_id',$case->id)->where('entry_id',$entry->id)->value('id');
             if($sale) $origin=['route'=>'pos.ticket','id'=>$sale,'label'=>'Ver venta de mostrador'];
         }
-        if (request()->user()->can('stockOperate',$case) && !$origin) {
+        if (request()->user()->can('stockRead',$case) && !$origin) {
             $order=DB::table('stock_receipts')->where('case_id',$case->id)->where('entry_id',$entry->id)->value('order_id');
             if(!$order) {
                 $order=DB::table('stock_invoices as i')->join('stock_receipts as r','r.id','=','i.receipt_id')

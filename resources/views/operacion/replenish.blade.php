@@ -31,6 +31,14 @@
 @if($saved['early_shortage'])<p class="notice notice-info">Habrá un faltante antes de la llegada elegida. Considera adelantar la entrega o revisar otro proveedor.</p>@endif
 @if($saved['uncovered']>0)<p class="notice notice-info">Con el límite indicado quedan {{ $saved['uncovered'] }} {{ $saved['unit'] }} sin cubrir.</p>@endif
 @if($saved['final_packs']===$saved['packs'] && bccomp($saved['proposed'],$saved['need'],4)>0)<p class="meta">La presentación comercial deja {{ bcsub($saved['proposed'],$saved['need'],4) }} {{ $saved['unit'] }} adicionales.</p>@endif
+<details><summary>Ver entregas y pedidos pendientes</summary>
+@forelse($saved['commitments'] ?? [] as $incoming)
+<p><a href="{{ route('stock.order',[$case,$incoming['id']]) }}">Pedido #{{ $incoming['id'] }}</a> · Autorizado para recepción · {{ $incoming['expected_on'] }} · {{ $incoming['quantity'] }} {{ $saved['unit'] }}.</p>
+@empty<p>Sin pedidos autorizados para esta proyección.</p>@endforelse
+@foreach($saved['pending_approval'] ?? [] as $draft)
+<p><a href="{{ route('stock.order',[$case,$draft['id']]) }}">Pedido #{{ $draft['id'] }}</a> · Pendiente de autorización · {{ $draft['quantity'] }} {{ $saved['unit'] }} excluidas del cálculo.</p>
+@endforeach
+</details>
 <details><summary>Ver cálculo por día</summary><p>{{ $saved['input']['source'] }}</p>
 @if($saved['sample'] ?? null)
 @php($sample=$saved['sample'])

@@ -6,13 +6,13 @@
 <header class="page-head"><div><h1>Pedido #{{ $record->id }}</h1><p>{{ $supplier?->name }} · {{ $state }} · Previsto {{ $record->expected_on }}</p></div>
 <a class="btn btn-secondary" href="{{ route('stock.index',$case) }}">Compras e inventario</a></header>
 <section class="panel"><h2>Cantidades del pedido</h2>@if($record->note)<p>{{ $record->note }}</p>@endif
-<div class="table-wrap"><table><thead><tr><th>Artículo</th><th>Presentación</th><th>Pedido</th><th>Aceptado</th><th>Pendiente</th>@can('posManage',$case)<th>Precio USD</th>@endcan</tr></thead><tbody>
-@foreach($lines as $line)<tr><th>{{ $items[$line->item_id] }}</th><td>{{ $line->unit }}</td><td>{{ $line->quantity }}</td><td>{{ $line->accepted }}</td><td>{{ bcsub($line->quantity,$line->accepted,4) }}</td>@can('posManage',$case)<td>{{ $money($line->pack_price) }}</td>@endcan</tr>@endforeach
+<div class="table-wrap"><table><thead><tr><th>Artículo</th><th>Presentación</th><th>Pedido</th><th>Aceptado</th><th>Pendiente</th>@can('stockValue',$case)<th>Precio USD</th>@endcan</tr></thead><tbody>
+@foreach($lines as $line)<tr><th>{{ $items[$line->item_id] }}</th><td>{{ $line->unit }}</td><td>{{ $line->quantity }}</td><td>{{ $line->accepted }}</td><td>{{ bcsub($line->quantity,$line->accepted,4) }}</td>@can('stockValue',$case)<td>{{ $money($line->pack_price) }}</td>@endcan</tr>@endforeach
 </tbody></table></div>
 @can('posManage',$case)
 @if($record->status==='draft')<form action="{{ route('stock.approve',[$case,$record->id]) }}" method="post" data-busy>@csrf<button class="btn btn-primary">Autorizar pedido</button></form>@endif
 @endcan</section>
-@if(in_array($record->status,['approved','partial']))
+@if(auth()->user()->can('kitchenWork',$case) && in_array($record->status,['approved','partial']))
 <section class="panel"><h2>Recibir compra</h2>
 <form class="form-stack" action="{{ route('stock.receive',[$case,$record->id]) }}" method="post" data-busy>@csrf
 <input type="hidden" name="key" value="{{ old('key',$key) }}">
@@ -37,7 +37,7 @@
 </fieldset>@if($part===1)</details>@endif
 @endfor
 @endforeach
-@if(auth()->user()->can('account',$case) || auth()->user()->can('posManage',$case))
+@if(auth()->user()->can('account',$case) || (\App\Support\BusinessWorkspace::technical() && auth()->user()->can('posManage',$case)))
 <details @if(old('combined')) open @endif><summary>Registrar también la factura de esta recepción</summary>
 <label class="check"><input type="checkbox" name="combined" value="1" @checked(old('combined'))> Vincular factura al guardar</label>
 <div class="form-row"><label>Folio<input name="invoice[folio]" maxlength="100" value="{{ old('invoice.folio') }}"></label>
@@ -56,7 +56,7 @@
 @foreach($detail as $line)<p>{{ $items[$line['item']] }} · {{ $line['accepted'] }} {{ $line['unit'] }} aceptado · {{ $line['rejected'] }} rechazado
 @if($line['lot']) · <a href="{{ route('stock.trace',[$case,$line['lot']]) }}">Ver partida #{{ $line['lot'] }}</a>@endif
 @if($line['reason']) · {{ $line['reason'] }}@endif</p>@endforeach
-@if(auth()->user()->can('account',$case) || auth()->user()->can('posManage',$case))
+@if(auth()->user()->can('account',$case) || (\App\Support\BusinessWorkspace::technical() && auth()->user()->can('posManage',$case)))
 @if($receipt->entry_id)<p><a href="{{ route('entries.show',[$case,$receipt->entry_id]) }}">Ver asiento de recepción</a></p>@endif
 @if($invoice=$invoices->get($receipt->id))
 <p>Factura {{ $invoice->folio }} · USD {{ $money($invoice->total) }} · vence {{ $invoice->due_on }} · <a href="{{ route('entries.show',[$case,$invoice->entry_id]) }}">Ver obligación</a></p>

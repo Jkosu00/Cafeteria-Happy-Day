@@ -1,9 +1,9 @@
 @extends('layouts.app')
 @section('title','Informes')
 @section('content')
-<header class="page-head"><div><h1>Informes</h1><p>Abre el cálculo de un indicador, contrástalo y guarda su informe.</p></div></header>
+<header class="page-head"><div><h1>{{ auth()->user()->can('review',$case) ? 'Expediente de defensa' : 'Informes' }}</h1><p>Abre el cálculo de un indicador, contrástalo y guarda su informe.</p></div></header>
 @if(!$run)
-<section class="panel empty">Calcula una corrida para preparar informes. <a href="{{ route('investment.index',$case) }}">Abrir alternativas</a></section>
+<section class="panel empty">{{ auth()->user()->can('evaluate',$case) ? 'Calcula una corrida para preparar informes.' : 'Aquí aparecerán las evaluaciones y sus comprobaciones.' }} @can('evaluate',$case)<a href="{{ route('investment.index',$case) }}">Abrir alternativas</a>@endcan</section>
 @else
 <div class="actions action-line">@foreach($runs->take(8) as $option)<a class="btn {{ $option->id===$run->id ? 'btn-primary' : 'btn-secondary' }}" href="{{ route('reports.index',[$case,'run'=>$option->id]) }}">{{ $option->scenarioVersion->name }}</a>@endforeach</div>
 <div class="grid-2"><section class="panel"><h2>{{ $run->scenarioVersion->name }}</h2>
@@ -34,7 +34,7 @@ $decimals=$key==='bc' ? 4 : 2;
 @endphp
 <tr><th>{{ $name }}</th><td><a href="{{ route('investment.compare',[$case,$run]) }}#detalle-{{ $code }}">{{ $label }} · Ver cálculo</a></td><td>{{ $unit }}</td><td class="num">{{ $score===null ? '—' : number_format($score,$decimals) }}</td>
 <td class="num">{{ $control ? number_format((float)$control->manual,$decimals) : '—' }}</td><td class="num">{{ $control ? number_format((float)$control->difference,5) : '—' }}</td>
-<td>@if($control)<x-status :value="$control->within_tolerance ? 'pass' : 'fail'" /> <small>Anexo {{ $control->evidence_id }}</small>
+<td>@if($control)<x-status :value="$control->within_tolerance ? 'pass' : 'fail'" /> <small>Anexo {{ $control->evidence_id }} · {{ $control->reviewer?->name }} · {{ $control->created_at->format('d/m/Y H:i') }}</small>
 <details><summary>Procedimiento</summary><p>{{ $control->procedure }}</p></details>
 @else{{ $score===null ? 'Sin valor comparable' : 'Pendiente' }}@endif</td></tr>
 @endforeach @endforeach

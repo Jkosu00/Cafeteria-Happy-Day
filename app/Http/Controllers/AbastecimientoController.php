@@ -7,6 +7,7 @@ use App\Services\Operacion\Compras;
 use App\Services\Operacion\ControlExistencias;
 use App\Services\Operacion\Dinero;
 use App\Services\Operacion\Kardex;
+use App\Services\Operacion\MayorOperativo;
 use App\Services\Operacion\Reposicion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,22 +19,70 @@ class AbastecimientoController extends Controller
 {
     public function index(CaseFile $case)
     {
-        Gate::authorize('stockOperate',$case);
+        Gate::authorize('stockRead',$case);
         $items=DB::table('stock_items')->where('case_id',$case->id)->orderBy('name')->get();
         $locations=DB::table('stock_locations')->where('case_id',$case->id)->orderBy('name')->get();
         $suppliers=DB::table('stock_suppliers')->where('case_id',$case->id)->where('active',true)->orderBy('name')->get();
-        $orders=DB::table('stock_orders')->where('case_id',$case->id)->when(!request()->user()->can('posManage',$case),
-            fn($q)=>$q->whereIn('status',['approved','partial','received']))->latest('id')->limit(35)->get();
-        $lots=DB::table('stock_lots')->where('case_id',$case->id)->where('quantity','>',0)->latest('id')->limit(45)->get();
-        $preparations=DB::table('stock_preparations')->where('case_id',$case->id)->latest('id')->limit(20)->get();
+        $orders = DB::table('stock_orders')->where('case_id', $case->id)->whereIn('status', ['approved','partial'])
+            ->orderBy('expected_on')->orderBy('id')->limit(8)->get();
+        $lots = DB::table('stock_lots')->where('case_id', $case->id)->where('quantity','>',0)->latest('id')->limit(12)->get();
+        $preparations = DB::table('stock_preparations')->where('case_id', $case->id)->where('status','<>','closed')
+            ->oldest('id')->limit(8)->get();
         $counts=DB::table('stock_counts')->where('case_id',$case->id)->where('status','pending')->latest('id')->limit(25)->get();
         return view('operacion.stock',compact('case','items','locations','suppliers','orders','lots','preparations','counts')+
             ['key'=>(string)Str::uuid()]);
     }
 
+    public function history(Request $request, CaseFile $case, string $kind)
+    {
+        Gate::authorize('stockRead', $case);
+        $states = match ($kind) {
+            'pedidos' => ['draft'=>'Borrador','approved'=>'Autorizado','partial'=>'Recepción parcial','received'=>'Recibido'],
+            'partidas' => ['available'=>'Con saldo','empty'=>'Sin saldo','blocked'=>'Inmovilizada'],
+            'tandas' => ['preparing'=>'En preparación','yield_pending'=>'Rendimiento pendiente','ready'=>'Lista','closed'=>'Cerrada'],
+        };
+        $filters = $request->validate(['q'=>'nullable|string|max:120','on'=>'nullable|date_format:Y-m-d',
+            'status'=>['nullable', \Illuminate\Validation\Rule::in(array_keys($states))]]);
+        $term = $filters['q'] ?? null;
+        $state = $filters['status'] ?? null;
+        $canManage = $request->user()->can('posManage', $case);
+        if ($kind === 'pedidos') {
+            $query = DB::table('stock_orders as r')->join('stock_suppliers as s','s.id','=','r.supplier_id')
+                ->selectRaw("r.id, s.name as label, r.expected_on as day, r.status, r.note as detail")
+                ->when(! $canManage, fn ($q) => $q->where('r.status','<>','draft'))
+                ->when($state, fn ($q) => $q->where('r.status', $state))
+                ->when($filters['on'] ?? null, fn ($q,$day) => $q->where('r.expected_on', $day))
+                ->when($term, fn ($q) => $q->where(function ($match) use ($term) {
+                    $match->whereRaw('CAST(r.id AS TEXT) LIKE ?', ['%'.$term.'%'])->orWhere('s.name','ilike','%'.$term.'%')
+                        ->orWhere('r.note','ilike','%'.$term.'%')
+                        ->orWhereExists(fn ($lines) => $lines->from('stock_order_lines as l')->join('stock_items as i','i.id','=','l.item_id')
+                            ->whereColumn('l.order_id','r.id')->where('i.name','ilike','%'.$term.'%')->selectRaw('1'));
+                }));
+        } elseif ($kind === 'partidas') {
+            $query = DB::table('stock_lots as r')->join('stock_items as i','i.id','=','r.item_id')
+                ->selectRaw("r.id,i.name as label,r.received_on as day,r.external_lot as detail,r.quantity,i.unit,
+                    CASE WHEN r.blocked_at IS NOT NULL THEN 'blocked' WHEN r.quantity > 0 THEN 'available' ELSE 'empty' END AS status")
+                ->when($state === 'blocked', fn ($q) => $q->whereNotNull('r.blocked_at'))
+                ->when(in_array($state,['available','empty'],true), fn ($q) => $q->whereNull('r.blocked_at')->where('r.quantity',$state === 'available' ? '>' : '=',0))
+                ->when($filters['on'] ?? null, fn ($q,$day) => $q->where('r.received_on', $day))
+                ->when($term, fn ($q) => $q->where(fn ($match) => $match->whereRaw('CAST(r.id AS TEXT) LIKE ?', ['%'.$term.'%'])
+                    ->orWhere('i.name','ilike','%'.$term.'%')->orWhere('r.external_lot','ilike','%'.$term.'%')));
+        } else {
+            $query = DB::table('stock_preparations as r')->join('stock_items as i','i.id','=','r.item_id')
+                ->selectRaw('r.id,r.label,CAST(r.created_at AS DATE) AS day,r.status,i.name AS detail,r.portions')
+                ->when($state, fn ($q) => $q->where('r.status', $state))
+                ->when($filters['on'] ?? null, fn ($q,$day) => $q->whereDate('r.created_at', $day))
+                ->when($term, fn ($q) => $q->where(fn ($match) => $match->whereRaw('CAST(r.id AS TEXT) LIKE ?', ['%'.$term.'%'])
+                    ->orWhere('i.name','ilike','%'.$term.'%')->orWhere('r.label','ilike','%'.$term.'%')));
+        }
+        $rows = $query->where('r.case_id',$case->id)->latest('r.id')->paginate(20)->withQueryString();
+
+        return view('operacion.history', compact('case','kind','states','rows','filters'));
+    }
+
     public function order(CaseFile $case,int $order)
     {
-        Gate::authorize('stockOperate',$case);
+        Gate::authorize('stockRead',$case);
         $record=DB::table('stock_orders')->where('case_id',$case->id)->find($order);
         abort_unless($record,404);
         abort_if($record->status==='draft' && !request()->user()->can('posManage',$case),403);
@@ -41,15 +90,22 @@ class AbastecimientoController extends Controller
         $supplier=DB::table('stock_suppliers')->where('case_id',$case->id)->find($record->supplier_id);
         $lines=DB::table('stock_order_lines')->where('order_id',$order)->get();
         $receipts=DB::table('stock_receipts')->where('case_id',$case->id)->where('order_id',$order)->latest('id')->get();
-        $invoices=DB::table('stock_invoices')->where('case_id',$case->id)->whereIn('receipt_id',$receipts->pluck('id'))->get()->keyBy('receipt_id');
+        $canValue = request()->user()->can('stockValue', $case);
+        $invoices = $canValue
+            ? DB::table('stock_invoices')->where('case_id',$case->id)->whereIn('receipt_id',$receipts->pluck('id'))->get()->keyBy('receipt_id')
+            : collect();
         $locations=DB::table('stock_locations')->where('case_id',$case->id)->orderBy('name')->get();
-        $evidence=$case->evidence()->orderBy('title')->get(['id','title']);
+        $evidence=request()->user()->can('account',$case) ? $case->evidence()->orderBy('title')->get(['id','title']) : collect();
         return view('operacion.order',compact('case','record','items','supplier','lines','receipts','invoices','locations','evidence')+['key'=>(string)Str::uuid()]);
     }
 
     public function createOrder(Request $request,CaseFile $case,Compras $purchases)
     {
         Gate::authorize('posManage',$case);
+        $lines=$request->input('lines');
+        if (is_array($lines)) {
+            $request->merge(['lines'=>array_filter($lines, fn ($line) => !is_array($line) || array_filter($line, fn ($value) => filled($value)))]);
+        }
         $data=$request->validate(['supplier'=>'required|integer|min:1','expected_on'=>'required|date_format:Y-m-d',
             'note'=>'nullable|string|max:500','lines'=>'required|array|min:1|max:35','lines.*.item'=>'required|integer|min:1|distinct',
             'lines.*.quantity'=>'required|decimal:0,4|gt:0|max:100000','lines.*.price'=>'required|decimal:0,2|min:0|max:100000']);
@@ -65,7 +121,7 @@ class AbastecimientoController extends Controller
 
     public function receive(Request $request,CaseFile $case,int $order,Compras $purchases)
     {
-        Gate::authorize('stockOperate',$case);
+        Gate::authorize('kitchenWork',$case);
         $data=$request->validate(['key'=>'required|uuid','location'=>'required|integer|min:1','on'=>'required|date_format:Y-m-d|before_or_equal:today',
             'lines'=>'required|array|min:1|max:60','lines.*.item'=>'required|integer|min:1',
             'lines.*.accepted'=>'required|decimal:0,4|min:0|max:100000','lines.*.rejected'=>'nullable|decimal:0,4|min:0|max:100000',
@@ -76,7 +132,7 @@ class AbastecimientoController extends Controller
             'invoice.due_on'=>'required_if:combined,1|nullable|date_format:Y-m-d|after_or_equal:on','invoice.evidence'=>'nullable|integer|min:1']);
         if (collect($data['lines'])->contains(fn($line)=>isset($line['actual_price']))) Gate::authorize('posManage',$case);
         if(!empty($data['combined'])) {
-            abort_unless($request->user()->can('account',$case) || $request->user()->can('posManage',$case),403);
+            abort_unless($request->user()->can('account',$case) || (\App\Support\BusinessWorkspace::technical() && $request->user()->can('posManage',$case)),403);
             DB::transaction(function() use($case,$request,$purchases,$order,$data){
                 $id=$purchases->receive($case,$request->user()->id,$order,$data);
                 if(!DB::table('stock_invoices')->where('receipt_id',$id)->where('folio',$data['invoice']['folio'])->exists()) {
@@ -91,7 +147,7 @@ class AbastecimientoController extends Controller
 
     public function invoice(Request $request,CaseFile $case,int $receipt,Compras $purchases)
     {
-        abort_unless($request->user()->can('account',$case) || $request->user()->can('posManage',$case),403);
+        abort_unless($request->user()->can('account',$case) || (\App\Support\BusinessWorkspace::technical() && $request->user()->can('posManage',$case)),403);
         $data=$request->validate(['folio'=>'required|string|max:100','evidence'=>'nullable|integer|min:1',
             'on'=>'required|date_format:Y-m-d|before_or_equal:today','due_on'=>'required|date_format:Y-m-d|after_or_equal:on',
             'total'=>'required|decimal:0,2|gt:0|max:1000000']);
@@ -101,7 +157,7 @@ class AbastecimientoController extends Controller
 
     public function trace(CaseFile $case,int $lot)
     {
-        Gate::authorize('stockOperate',$case);
+        Gate::authorize('stockRead',$case);
         $record=DB::table('stock_lots')->where('case_id',$case->id)->find($lot);
         abort_unless($record,404);
         $item=DB::table('stock_items')->find($record->item_id);
@@ -115,18 +171,18 @@ class AbastecimientoController extends Controller
         $preparation=$record->preparation_id ? DB::table('stock_preparations')->where('case_id',$case->id)->find($record->preparation_id) : null;
         $locations=DB::table('stock_locations')->where('case_id',$case->id)->pluck('name','id');
         $receipt=$record->receipt_id ? DB::table('stock_receipts')->where('case_id',$case->id)->find($record->receipt_id) : null;
-        $canFinance=request()->user()->can('posInspect',$case);
+        $canFinance=request()->user()->can('stockValue',$case);
         return view('operacion.trace',compact('case','record','item','moves','derived','linked','sales','preparation','locations','receipt','canFinance')+['key'=>(string)Str::uuid()]);
     }
 
     public function control(Request $request,CaseFile $case,int $lot,string $action,Kardex $stock,ControlExistencias $control,Compras $purchases)
     {
-        Gate::authorize('stockOperate',$case);
-        if(in_array($action,['block','supplier'],true)) Gate::authorize('posManage',$case);
+        Gate::authorize(in_array($action,['block','supplier'],true) ? 'posManage' : 'kitchenWork',$case);
         $rules=['reason'=>'required|string|min:4|max:500'];
         if($action!=='block') $rules['quantity']=$action==='count' ? 'required|decimal:0,4|min:0|max:100000' : 'required|decimal:0,4|gt:0|max:100000';
         if(in_array($action,['waste','transfer','supplier'],true)) $rules['key']='required|uuid';
         if($action==='transfer') $rules['location']='required|integer|min:1';
+        if($action==='waste') $rules['stage']=(\App\Support\BusinessWorkspace::technical() ? 'nullable' : 'required').'|in:storage,display,preparation,other';
         if($action==='supplier') {
             $rules['on']='required|date_format:Y-m-d|before_or_equal:today';
             $rules['evidence']='nullable|integer|min:1';
@@ -149,9 +205,52 @@ class AbastecimientoController extends Controller
         return back()->with('status','Conteo aprobado.');
     }
 
+        public function preparation(CaseFile $case, int $preparation)
+    {
+        Gate::authorize('preparationRead', $case);
+        $prep = DB::table('stock_preparations')->where('case_id',$case->id)->find($preparation);
+        abort_unless($prep, 404);
+        $sources = json_decode($prep->sources ?? '[]', true, 512, JSON_THROW_ON_ERROR);
+        $outputs = DB::table('stock_lots')->where('case_id',$case->id)->where('preparation_id',$prep->id)->get(['id','quantity']);
+        $item = DB::table('stock_items')->where('case_id',$case->id)->find($prep->item_id);
+
+        return view('operacion.preparation', compact('case','prep','sources','outputs','item'));
+    }
+
+    public function conversion(Request $request, CaseFile $case, int $preparation, MayorOperativo $book)
+    {
+        Gate::authorize('account', $case);
+        $data = $request->validate(['amount'=>'required|decimal:0,2|min:0|max:100000','evidence'=>'required|integer|min:1']);
+        DB::transaction(function () use ($request,$case,$preparation,$book,$data) {
+            CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $prep = DB::table('stock_preparations')->where('case_id',$case->id)->lockForUpdate()->find($preparation);
+            abort_unless($prep,404);
+            abort_unless($prep->status==='ready' && $prep->conversion_cost===null,409,'La conversión ya está registrada o la tanda dejó de estar disponible.');
+            $lots = DB::table('stock_lots')->where('case_id',$case->id)->where('preparation_id',$preparation);
+            abort_unless((clone $lots)->count()===1,409,'La tanda ya tuvo movimientos. Ajusta el costo con respaldo desde Contabilidad.');
+            $lot = (clone $lots)->first();
+            abort_unless(bccomp($lot->quantity,$prep->portions,4)===0,409,'La tanda ya tuvo salidas. Prepara un ajuste respaldado en Contabilidad.');
+            $evidence = $case->evidence()->findOrFail($data['evidence']);
+            $amount = Dinero::cents($data['amount']);
+            if ($amount) {
+                $day = today()->toDateString();
+                $book->post($case,$request->user()->id,$day,'TANDA-'.$preparation.'-CONV','Conversión documentada de la tanda','other',
+                    ['1104'=>$amount],['5103'=>$amount],'production',null,$evidence->id);
+                DB::table('stock_lots')->where('id',$lot->id)->increment('value',$amount);
+                DB::table('stock_moves')->insert(['case_id'=>$case->id,'lot_id'=>$lot->id,'item_id'=>$lot->item_id,
+                    'user_id'=>$request->user()->id,'occurred_on'=>$day,'quantity'=>'0','value'=>$amount,
+                    'kind'=>'conversion','reference'=>'TANDA-'.$preparation.'-CONV','note'=>'Asignación respaldada de conversión']);
+            }
+            DB::table('stock_preparations')->where('id',$preparation)->update(['conversion_cost'=>$amount,'updated_at'=>now()]);
+            $case->audit($request->user()->id,'produccion.conversion',$case,['tanda'=>$preparation,'evidencia'=>$evidence->id,'importe'=>$amount]);
+        },3);
+
+        return back()->with('status','Conversión de la tanda registrada con respaldo.');
+    }
+
     public function start(Request $request,CaseFile $case,ControlExistencias $control)
     {
-        Gate::authorize('stockOperate',$case);
+        Gate::authorize('kitchenWork',$case);
         $data=$request->validate(['output'=>'required|integer|min:1','location'=>'required|integer|min:1',
             'label'=>'required|string|max:120','ingredients'=>'required|array|min:1|max:35','ingredients.*.item'=>'nullable|integer|min:1',
             'ingredients.*.lot'=>'nullable|integer|min:1','ingredients.*.quantity'=>'required_with:ingredients.*.item|nullable|decimal:0,4|gt:0|max:100000']);
@@ -161,22 +260,22 @@ class AbastecimientoController extends Controller
         return back()->with('status','Preparación iniciada. Registra el rendimiento al terminar.');
     }
 
-    public function finish(Request $request,CaseFile $case,int $preparation,ControlExistencias $control)
+        public function finish(Request $request,CaseFile $case,int $preparation,ControlExistencias $control)
     {
-        Gate::authorize('stockOperate',$case);
+        Gate::authorize('kitchenWork',$case);
         $data=$request->validate(['portions'=>'required|decimal:0,4|min:0|max:100000',
             'conversion'=>'nullable|decimal:0,2|min:0|max:100000','expires_on'=>'nullable|date_format:Y-m-d']);
-        if(isset($data['conversion'])) Gate::authorize('posManage',$case);
+        if(isset($data['conversion'])) Gate::authorize(\App\Support\BusinessWorkspace::technical() ? 'posManage' : 'account',$case);
         $control->finish($case,$request->user()->id,$preparation,$data);
         return back()->with('status','Rendimiento guardado.');
     }
 
-    public function closePreparation(Request $request,CaseFile $case,int $preparation,ControlExistencias $control)
+        public function closePreparation(Request $request,CaseFile $case,int $preparation,ControlExistencias $control)
     {
-        Gate::authorize('stockOperate',$case);
+        Gate::authorize('kitchenWork',$case);
         $data=$request->validate(['counted'=>'required|decimal:0,4|min:0|max:100000',
             'disposal'=>'nullable|decimal:0,4|min:0|max:100000','destination'=>'required|in:waste,internal,courtesy',
-            'reason'=>'required|string|min:5|max:500']);
+            'reason'=>'required|string|min:5|max:500','stage'=>'nullable|in:storage,display,preparation,other']);
         $control->closePreparation($case,$request->user()->id,$preparation,$data);
         return back()->with('status','Tanda conciliada y cierre guardado.');
     }

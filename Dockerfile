@@ -19,6 +19,7 @@ COPY . .
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app/private \
     && composer install --no-interaction --prefer-dist --optimize-autoloader
 COPY --from=frontend /app/public/build /app/public/build
+RUN sed -i 's/\r$//' /app/scripts/docker-iniciar.sh
 EXPOSE 8000
-CMD ["php", "-d", "opcache.enable_cli=1", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+CMD ["/bin/sh", "/app/scripts/docker-iniciar.sh"]
 

@@ -10,9 +10,9 @@ class DevolverVenta
 {
     public function __construct(private Caja $cash,private Kardex $stock,private MayorOperativo $book) {}
 
-    public function execute(CaseFile $case,int $actor,int $saleId,array $data): void
+    public function execute(CaseFile $case,int $actor,int $saleId,array $data,?int $shiftUser=null): void
     {
-        DB::transaction(function() use($case,$actor,$saleId,$data){
+        DB::transaction(function() use($case,$actor,$saleId,$data,$shiftUser){
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $sale=DB::table('pos_sales')->where('case_id',$case->id)->find($saleId);
             abort_unless($sale,404);
@@ -21,7 +21,7 @@ class DevolverVenta
                 abort_unless($prior->sale_id===$saleId,409);
                 return;
             }
-            $shift=$this->cash->ownOpen($case,$actor,$data['shift']);
+            $shift=$this->cash->ownOpen($case,$shiftUser ?? $actor,$data['shift']);
             $date=today()->toDateString();
             abort_unless($shift->business_on===$date,409,'Abre un turno de hoy para registrar el reembolso.');
             $line=DB::table('pos_sale_lines')->where('sale_id',$saleId)->find($data['line']);
