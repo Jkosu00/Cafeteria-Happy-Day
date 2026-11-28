@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CaseFile;
+use App\Services\Informes\ReportService;
+use Dompdf\Dompdf;
+use Dompdf\Options;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class InformeController extends Controller
+{
+    public function index(Request $request, CaseFile $case, ReportService $service)
+    {
+        $runs = $case->runs()->with('scenarioVersion')->latest('id')->limit(40)->get();
+        $run = $request->filled('run') ? $case->runs()->findOrFail($request->integer('run')) : $runs->first();
+        $files = $case->evidence()->where('kind', 'manual')->orderBy('title')->get();
+        $reports = $case->reports()->with('run.scenarioVersion.period')->when(! $request->user()->can('privateEvidence', $case), fn ($q) => $q->where('audience', 'defense'))->latest('id')->limit(30)->get();
+        $controls = $run ? $service->controls($run)->keyBy(fn ($item) => $item->alternative.'.'.$item->indicator) : collect();
+        $blockers = $run ? $service->blockers($case, $run) : [];
+        $scores = $run ? $run->indicators()->get()->keyBy('alternative') : collect();
+
+        $options=$run ? $service->options($run) : [];
+        $currentScores=$scores->map(fn($score)=>$service->metricsFor($run,$score->data));
+        $superseded=[];
+        foreach ($reports as $report) {
+            $scenario=$report->run->scenarioVersion;
+            if (!$scenario->period_id) continue;
+            $later=$reports->first(fn($item)=>$item->id>$report->id && $item->audience===$report->audience
+                && $item->run->scenarioVersion->period_id===$scenario->period_id
+                && $item->run->scenarioVersion->decision_id===$scenario->decision_id
+                && $item->run->scenarioVersion->period_revision>$scenario->period_revision);
+            $superseded[$report->id]=['later'=>$later,'stale'=>$scenario->period?->review_required || $scenario->period?->status!=='closed' || $scenario->period?->revision!==$scenario->period_revision];
+        }
+        return view('informes.index',compact('case','runs','run','files','reports','controls','blockers','scores','options','currentScores','superseded'));
+    }
+
+    public function control(Request $request, CaseFile $case, int $run,ReportService $service)
+    {
+        Gate::authorize('review', $case);
+        $data = $request->validate([
+            'alternative' => 'required|string|max:12', 'indicator' => ['required', Rule::in(array_keys(ReportService::METRICS))],
+            'manual' => 'required|decimal:0,10|between:-99999999999,99999999999', 'procedure' => 'required|string|min:12|max:4000',
+            'evidence_id' => ['required', 'integer', Rule::exists('evidence', 'id')->where('case_id', $case->id)->where('kind', 'manual')],
+        ]);
+        DB::transaction(function () use ($request, $case, $run, $data, $service) {
+            CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $record = $case->runs()->findOrFail($run);
+            abort_if($record->user_id === $request->user()->id, 403, 'El control requiere una persona distinta de quien calculó la corrida.');
+            $indicator=$record->indicators()->where('alternative',$data['alternative'])->firstOrFail()->data;
+            $score=$service->metricsFor($record,$indicator)[$data['indicator']] ?? null;
+            if ($score === null) {
+                throw ValidationException::withMessages(['manual' => 'El indicador está pendiente o es indeterminado.']);
+            }
+            $difference = $score - (float) $data['manual'];
+            $tolerance = ReportService::METRICS[$data['indicator']][2];
+            $control = $record->controls()->create($data + ['case_id' => $case->id, 'user_id' => $request->user()->id,
+                'difference' => $difference, 'within_tolerance' => abs($difference) <= $tolerance + 1e-10]);
+            $case->audit($request->user()->id, 'control.registrado', $control, ['diferencia' => $difference, 'tolerancia' => $tolerance]);
+        });
+
+        return back()->with('status', 'Memoria independiente registrada. Revisa la diferencia calculada.');
+    }
+
+    public function store(Request $request, CaseFile $case, int $run, ReportService $service)
+    {
+        Gate::authorize('evaluate', $case);
+        $data = $request->validate(['state' => 'required|in:preliminary,verified', 'audience' => 'required|in:internal,defense']);
+        $record = $service->issue($case, $case->runs()->findOrFail($run), $data['state'], $data['audience'], $request->user()->id);
+
+        return redirect()->route('reports.index', [$case, 'run' => $run])->with('status', 'Informe #'.$record->id.' guardado con su instantánea.');
+    }
+
+    public function pdf(CaseFile $case, int $report)
+    {
+        $report = $case->reports()->findOrFail($report);
+        if ($report->audience === 'internal') {
+            Gate::authorize('privateEvidence', $case);
+        }
+        $options = new Options;
+        $options->setIsRemoteEnabled(false)->setIsPhpEnabled(false)->setDefaultFont('DejaVu Sans');
+        $renderer = new Dompdf($options);
+        $renderer->setPaper('letter', 'portrait');
+        $renderer->loadHtml(view($report->audience === 'internal' ? 'informes.pdf' : 'informes.defense-pdf', ['report' => $report, 'data' => $report->snapshot])->render(), 'UTF-8');
+        $renderer->render();
+        $canvas = $renderer->getCanvas();
+        $font = $renderer->getFontMetrics()->getFont('DejaVu Sans', 'normal');
+        $canvas->page_text(48, $canvas->get_height() - 27, "Happy Day · Informe #{$report->id} · {PAGE_NUM}/{PAGE_COUNT}", $font, 8, [.29, .38, .33]);
+
+        return response($renderer->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="happy-day-informe-'.$report->id.'.pdf"', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function defense(CaseFile $case, int $run, ReportService $service)
+    {
+        $run = $case->runs()->findOrFail($run);
+
+        return response()->view('informes.defense', ['data' => $service->defense($run)])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function csv(CaseFile $case, int $run)
+    {
+        $run = $case->runs()->findOrFail($run);
+        $rows = $run->annualRows()->orderBy('alternative')->get();
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'wb');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Alternativa', 'Año', 'Beneficios USD', 'Costos USD', 'Flujo neto USD', 'P/F', 'VP USD', 'Impuesto USD', 'Flujo después USD'], ',', '"', '');
+            foreach ($rows as $row) {
+                $v = $row->data;
+                $code = preg_match('/^[A-Z0-9]+$/D', $row->alternative) ? $row->alternative : "'".$row->alternative;
+                fputcsv($out, [$code, $v['year'], $v['benefits'], $v['cost'], $v['net'], $v['factor'], $v['present'], $v['tax'], $v['after_net']], ',', '"', '');
+            }
+            fclose($out);
+        }, 'happy-day-flujos-'.$run->id.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+    }
+}

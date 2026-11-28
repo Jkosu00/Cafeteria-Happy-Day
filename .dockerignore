@@ -1,0 +1,14 @@
+.git
+.runtime
+.env
+.env.*
+vendor
+node_modules
+public/build
+storage/logs/*
+storage/framework/*
+storage/app/private/*
+reports
+docs/defensa/capturas
+work*
+

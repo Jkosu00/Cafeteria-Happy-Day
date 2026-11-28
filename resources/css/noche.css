@@ -1,0 +1,64 @@
+:root[data-theme="dark"] {
+    color-scheme:dark;
+    --paper:#101a16;
+    --white:#17251f;
+    --ink:#eaf2e9;
+    --muted:#b0c3b6;
+    --border:#354a3f;
+    --green:#9cdbb6;
+    --dark:#e8f2e9;
+    --sage:#284235;
+    --peach:#422d24;
+    --terra:#f5bf9f;
+    --red:#ffb3c0;
+    --shadow:0 8px 25px #0000001c;
+}
+.theme-button span{display:grid;place-items:center}
+.theme-button .theme-sun{display:none}
+:root[data-theme="dark"] .theme-button .theme-sun{display:grid}
+:root[data-theme="dark"] .theme-button .theme-moon{display:none}
+.login-theme{position:absolute;top:20px;right:22px;z-index:2}
+.login-form{position:relative}
+:root[data-theme="dark"] :is(.sidebar,.topbar,.login-form){background:#13201a}
+:root[data-theme="dark"] .login{background:#13201a}
+:root[data-theme="dark"] .brand-symbol{background:#8fc5a1;color:#10251b}
+:root[data-theme="dark"] :is(.nav-item,.side-footer){color:#c8dacc}
+:root[data-theme="dark"] .nav-item:hover{background:#20372b}
+:root[data-theme="dark"] .nav-item.active{background:#2a4738;color:#d2f4de}
+:root[data-theme="dark"] .nav-item.active:after{background:#9addb6}
+:root[data-theme="dark"] .eyebrow{color:#a2d1af}
+:root[data-theme="dark"] .hero .eyebrow,:root[data-theme="dark"] .login-photo .eyebrow{color:#e0f0d9}
+:root[data-theme="dark"] .hero{border:1px solid #386454;background:linear-gradient(116deg,#0c382c,#194c3d 70%,#225344)}
+:root[data-theme="dark"] .btn-primary{background:#9bd4ad;color:#13291d}
+:root[data-theme="dark"] .btn-primary:hover{background:#beebcc;color:#13291d}
+:root[data-theme="dark"] .btn-hero:hover{color:#133e2c}
+:root[data-theme="dark"] :is(.btn-secondary,.icon-button){background:#1b2c24;color:#c0e7cb;border-color:var(--border)}
+:root[data-theme="dark"] :is(.btn-secondary,.icon-button):hover{background:#2c4437}
+:root[data-theme="dark"] .btn-danger{background:#46262d;border-color:#744552;color:#ffd0d7}
+:root[data-theme="dark"] .btn-danger:hover{background:#5e3440}
+:root[data-theme="dark"] .avatar{background:#31473c;color:#e3f3e7}
+:root[data-theme="dark"] .module:hover{border-color:#638272;background:#1d3026}
+:root[data-theme="dark"] .sage{background:#34402a;color:#d4e2ad}
+:root[data-theme="dark"] .badge-good{background:#2b4738;color:#bfeacb}
+:root[data-theme="dark"] .badge-warm{background:#432f24;color:#ffd6aa}
+:root[data-theme="dark"] .badge-neutral{background:#2b3b31;color:#d0dfd1}
+:root[data-theme="dark"] .badge-bad{background:#502c37;color:#ffd0d9}
+:root[data-theme="dark"] .notice-good{background:#203b2d;border-color:#3e664f;color:#d1f0d6}
+:root[data-theme="dark"] .notice-info{background:#362f20;border-color:#5c5032;color:#f6e2af}
+:root[data-theme="dark"] .notice-error{background:#43252d;border-color:#744350;color:#ffd0d9}
+:root[data-theme="dark"] :is(label,.field){color:#d4e5d7}
+:root[data-theme="dark"] :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background-color:#111d17;color:var(--ink);border-color:#4a6555}
+:root[data-theme="dark"] :is(input,textarea)::placeholder{color:#a2b3a7}
+:root[data-theme="dark"] input[type=file]::file-selector-button{background:#294237;color:#d7f0dd}
+:root[data-theme="dark"] select:not([multiple]){background-image:linear-gradient(45deg,transparent 47%,#b4d1bf 48%),linear-gradient(135deg,#b4d1bf 53%,transparent 54%)}
+:root[data-theme="dark"] :is(table,.totals,.empty){border-color:var(--border)}
+:root[data-theme="dark"] :is(th,td){border-color:var(--border)}
+:root[data-theme="dark"] :is(thead th,tfoot th,tfoot td,.sticky-first tbody th,.sticky-first thead th:first-child,.totals,.empty){background:#21362b;color:#e1efe3}
+:root[data-theme="dark"] .chart-track{background:linear-gradient(90deg,#473227 50%,#263e30 50%)}
+:root[data-theme="dark"] .chart-fill{background:#91daa8}
+:root[data-theme="dark"] .chart-fill.negative{background:#e69e7e}
+:root[data-theme="dark"] .skip{background:#13201a}
+:root[data-theme="dark"] :focus-visible{outline-color:#ef9fb7}
+@media (max-width:610px){.login-theme{right:12px;top:12px}.top-actions .theme-button{min-width:40px}.top-left{font-size:.82rem}}
+@media print{.theme-button{display:none!important} :root[data-theme="dark"]{color-scheme:light;--white:#fff;--ink:#172d24;--muted:#52655a;--border:#dce4db;--green:#155b43} :root[data-theme="dark"] :is(thead th,tfoot th,tfoot td,.sticky-first tbody th,.sticky-first thead th:first-child,.totals,.empty){background:#eff4ed;color:#233a2d}}
+

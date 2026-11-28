@@ -1,0 +1,42 @@
+# Decisión de inversión y plan de medición
+## Qué cambia al leer los estudios originales
+
+| Evidencia | Qué permite decidir | Consecuencia en la app |
+|---|---|---|
+| SGA p. 16 identifica congelador en uso. En pp. 99–101, el problema prioritario es el control de tiempos y temperaturas durante varias etapas | Un congelador adicional solamente interviene en parte del proceso | Incluir alternativa de instrumentos y registros con equipo actual; comparar capacidad y alcance antes de ordenar por VPN |
+| SGA p. 101 identifica 16 riesgos potenciales, diez altos. También declara que el diagnóstico carece de reclamos o afectaciones documentadas | Priorizar observación y seguimiento del lote | Mostrar coberturas y desviaciones por etapa. Una puntuación de riesgo nunca se convierte en dólares ni en ventas |
+| SGA tablas 34 y 35 aporta precios aproximados para implementar el control | Construir presupuesto preliminar para un piloto | Separar inversión por instrumento, consumibles recurrentes y artículos ya disponibles; registrar cantidades por persona |
+| GEM pp. 70–77 estima $13,500 de ventas y $660 de excedente mensual. Informa que los activos y pasivos disponibles son insuficientes para medir liquidez y deuda | Analizar costo por porción, margen y equilibrio; comprobar caja disponible por separado | Exigir arqueo y obligaciones antes de afirmar que se puede pagar el equipo. Razón corriente solo con saldos corrientes fechados |
+| GEM pp. 77–119 propone coordinación y capacitación con piloto de seis semanas; el problema se intensifica a mediodía | Elegir un responsable de captura por turno y medir minutos añadidos | Usar entrada breve por lote. El presupuesto de $23.65 del proyecto organizativo queda fuera del flujo salvo costo incremental justificado |
+| Posible segunda sucursal en GEM; sin serie de demanda, alquiler ni inversión local específica | Su evaluación exigiría otro caso | Mantener una empresa, un local y una decisión de inversión en el informe |
+
+## Alternativas excluyentes para el mismo volumen y horizonte
+
+| Código | Paquete | Presupuesto inicial del dossier | Evaluación |
+|---|---|---:|---|
+| R | Continuar con los recursos y prácticas existentes | $0 incremental | Referencia observacional. Si incumple el servicio requerido, conservar solo como base matemática |
+| C | Implementar medición, manejo, protección y bitácora con el congelador existente | $98.70 + $40.25 = $138.95, subtotal aproximado | Confirmar dotación, capacitación, calibración, tiempo, reposición y capacidad del equipo bajo carga |
+| A | Mismo control y congelador dedicado GF230 | $557.95 estimados | Comparar contra R y C; confirmar que una limitación medida de almacenamiento justifica el costo adicional |
+| B | Mismo control y congelador dedicado GF300 | $707.95 estimados | Medir beneficio diferencial de la mayor capacidad con el mismo volumen atendido |
+
+C es una alternativa formulada a partir del SGA. Los dos equipos proceden del dossier económico anterior. Ningún estudio confirma una orden de compra. En la versión final los cuatro registros son editables. Un campo ausente mantiene la alternativa en «Por completar». Evaluar factibilidad técnica (espacio, alimentación eléctrica, carga útil demostrada, control en todas las etapas), organizativa (responsable, minutos disponibles) y de caja (presupuesto confirmado). Registrar resultado por criterio como cumple, pendiente o incumple, con fecha, responsable y evidencia. El responsable del negocio y quien revise el protocolo fijan los criterios aplicables. Las lecturas históricas solo describen el proceso observado.
+
+**¿Cuándo se paga la capacidad adicional?** Bajo la convención académica de cinco años y 12 % del dossier, A exige $419.00 adicionales frente al subtotal de C; B exige $569.00. Si ambas opciones prestan el mismo servicio, calcular beneficio bruto anual adicional mínimo = (I_equipo − I_C − (rescate_equipo − rescate_C) × P/F) × A/P + (costos anuales_equipo − costos anuales_C). Mostrar el umbral simbólico si faltan rescate o costos de C. En la evaluación real sustituir su subtotal por su costo inicial completo. Si el control por sí solo elimina parte de la merma, A y B solo reciben el ahorro adicional al compararlos con C. En la comparación individual contra R, cada paquete incluye sus propios costos y beneficios completos.
+
+## Datos que sí cambian la decisión
+
+| Prioridad / variable | Cómo obtenerla | Validación y uso |
+|---|---|---|
+| P1 · Base contable del mes | Apertura y cierre, ventas diarias, compras, inventarios, nómina, gastos, cuentas pendientes y retiros; cotejar cuaderno con comprobantes/entrevista fechada | Cuadrar diario, efectivo, existencias y estados antes de publicar |
+| P1 · kg recibidos, utilizables y descartados | Registro por lote/etapa, motivo, fecha, costo unitario y documento de compra; incluir lotes sin descarte | kg descartados ≤ kg disponibles en esa etapa. Costo perdido según etapa y costo ya incurrido; excluir componentes irrecuperables del ahorro |
+| P1 · Rendimiento y horas | Porciones aptas, consumos de receta, horas e indirectos del mismo lote | Comparar costo por porción y variaciones con un volumen equivalente |
+| P1 · Costo operativo C/A/B | Inventario de instrumentos disponibles, cotización desglosada, vida, horas y costo de control; factura energética y kWh medidos, mantenimiento y rescate | Todos los precios en USD y a fecha comparable; distinguir equipo existente de desembolsos nuevos |
+| P1 · Demanda de espacio y posibilidad de evitar pérdida | Carga máxima observada, volumen útil, incidencias atribuibles a conservación vs. otras etapas, límites aprobados y registro de funcionamiento | No convertir litros nominales en kg sin medición. Una pérdida en cocción no justifica por sí sola comprar un congelador |
+| P2 · Efecto del piloto | Misma unidad de producción antes y después, cubrir días de alta/baja demanda y registrar volumen, mezcla y personal | Propuesta de campo: dos semanas de línea base y dos de piloto si la empresa lo permite. Documentar faltantes y ampliar si la muestra no representa su operación |
+| P2 · TMAR, impuestos y liquidez | Documentar criterio de la empresa, revisión del responsable contable y disponibilidad para desembolsar | Tasas real/nominal comparables y régimen fiscal revisado. El 12 % y el 25 % del ejercicio conservan etiqueta de prueba |
+
+**Seguimiento operativo.** Cobertura = controles realizados / controles programados por lote y etapa. Variación de merma = kg descartados / kg procesados antes y después. Distinguir cero incidentes de cero observaciones; denominador cero → «Sin base». Ahorro atribuible estimado = reducción sustentada de kg perdidos por kg procesado × volumen anual comparable × costo evitable por kg. Registrar periodo, cambio de mezcla y alcance de la evidencia. Sin medición suficiente, simular un intervalo y mostrar el umbral de ahorro necesario. Comparar por separado variación de merma, tarifa eléctrica y costo inicial, modificando una variable por vez; después mostrar escenario adverso combinado. Diferenciar «mejor opción con datos completos» de «decisión pendiente». La recomendación final requiere factibilidad, base cerrada, contraste manual y evidencia según la guía.
+
+**Uso de la plantilla.** Importar o capturar desde plantillas/medicion-lotes.csv. Una fila por lectura o incidencia, ID único. Los campos de producción del lote se registran una sola vez al crearlo; las etapas y lecturas pueden repetirse. Registrar consumo real y cantidades de pérdida mediante líneas separadas identificables para evitar dobles conteos. No cargar mediciones ficticias en el expediente de empresa.
+
+**Tratamiento contable de C en la entrega final.** Clasificar cada partida de las tablas 34 y 35 como bien reutilizable, insumo de primer uso o reposición. El umbral de capitalización y el tratamiento fiscal deben documentarse con el responsable contable. Para los bienes capitalizables comparar lineal y suma de dígitos sobre su propia base, vida y residual; totalizar las cuotas por año. Si todo se reconoce como gasto bajo la política confirmada, presentar los dos cuadros con base depreciable cero y justificación. Comparar los métodos con las bases positivas de A/B. Para R los indicadores incrementales con flujos nulos pueden quedar indeterminados; mostrar la razón del resultado en la memoria. Mantener el presupuesto académico de C visible hasta que se documenten unidades y precios actualizados, sin registrarlo como gasto del mes.
