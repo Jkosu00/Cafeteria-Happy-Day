@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Batch;
 use App\Models\BatchLine;
 use App\Models\CaseFile;
+use App\Models\Evidence;
 use App\Models\Recipe;
 use App\Services\Contabilidad\PublicarAsiento;
 use App\Services\Costos\CostearLote;
@@ -23,7 +24,7 @@ class CostoController extends Controller
         $batches = $case->batches()->with('recipe')->latest('made_on')->limit(100)->get();
         $recipes = Recipe::where('case_id', $case->id)->orderBy('name')->orderByDesc('version')->get();
         $periods = $case->periods()->where('status', 'open')->latest('starts_on')->get();
-        $files = $case->evidence()->orderBy('title')->get();
+        $files = $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get();
 
         return view('costos.index', compact('case', 'batches', 'recipes', 'periods', 'files'));
     }
@@ -78,9 +79,11 @@ class CostoController extends Controller
 
     public function show(CaseFile $case, int $batch, CostearLote $service)
     {
-        $batch = $case->batches()->with('recipe', 'period', 'evidence', 'lines.evidence', 'events.evidence', 'events.loss', 'losses')->findOrFail($batch);
+        $visible = fn ($query) => $query->visibleTo(request()->user(), $case);
+        $batch = $case->batches()->with(['recipe', 'period', 'events.loss', 'losses',
+            'evidence' => $visible, 'lines.evidence' => $visible, 'events.evidence' => $visible])->findOrFail($batch);
         $stats = $service->execute($batch);
-        $files = $case->evidence()->orderBy('title')->get();
+        $files = $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get();
 
         return view('costos.show', compact('case', 'batch', 'stats', 'files'));
     }
@@ -205,7 +208,7 @@ class CostoController extends Controller
 
     private function evidenceRule(CaseFile $case): array
     {
-        return ['nullable', 'integer', Rule::exists('evidence', 'id')->where('case_id', $case->id)];
+        return ['nullable', 'integer', Evidence::visibleRule($case, request()->user())];
     }
 
     private function eventRules(CaseFile $case): array

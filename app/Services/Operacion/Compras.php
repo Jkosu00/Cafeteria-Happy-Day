@@ -4,6 +4,7 @@ namespace App\Services\Operacion;
 
 use App\Models\CaseFile;
 use App\Models\DailyOperation;
+use App\Models\User;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -47,9 +48,11 @@ class Compras
     {
         return DB::transaction(function() use($case,$actor,$id,$data){
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $fingerprint=HuellaSolicitud::calcular($data);
             $prior=DB::table('stock_receipts')->where('case_id',$case->id)->where('request_key',$data['key'])->first();
             if ($prior) {
                 abort_unless($prior->order_id===$id && $prior->user_id===$actor,404);
+                HuellaSolicitud::comprobar($prior->request_fingerprint,$fingerprint);
                 return $prior->id;
             }
             $order=$this->find($case,$id);
@@ -59,18 +62,20 @@ class Compras
             $this->stock->location($case,$location);
             $reference='REC-'.$data['key'];
             $receipt=DB::table('stock_receipts')->insertGetId([
-                'case_id'=>$case->id,'order_id'=>$id,'user_id'=>$actor,'request_key'=>$data['key'],'received_on'=>$date,
+                'case_id'=>$case->id,'order_id'=>$id,'user_id'=>$actor,'request_key'=>$data['key'],'request_fingerprint'=>$fingerprint,'received_on'=>$date,
                 'detail'=>'[]','created_at'=>now(),'updated_at'=>now(),
             ]);
             $total=0;
             $details=[];
+            $rejectedByItem = [];
             foreach($data['lines'] as $line){
                 $ordered=DB::table('stock_order_lines')->where('order_id',$id)->where('item_id',$line['item'])->lockForUpdate()->first();
                 abort_unless($ordered,404);
                 $accepted=(string)$line['accepted'];
                 $rejected=(string)($line['rejected'] ?? '0');
                 if (bccomp($accepted,'0',4)===0 && bccomp($rejected,'0',4)===0) continue;
-                $remaining=bcsub($ordered->quantity,$ordered->accepted,4);
+                $previousRejected = $rejectedByItem[$ordered->item_id] ?? '0';
+                $remaining = bcsub(bcsub($ordered->quantity, $ordered->accepted, 4), $previousRejected, 4);
                 if (bccomp(bcadd($accepted,$rejected,4),$remaining,4)>0) {
                     throw ValidationException::withMessages(['lines'=>'La entrega supera lo pendiente en el pedido.']);
                 }
@@ -90,6 +95,7 @@ class Compras
                     DB::table('stock_order_lines')->where('id',$ordered->id)->update(['accepted'=>bcadd($ordered->accepted,$accepted,4)]);
                 }
                 $total+=$value;
+                $rejectedByItem[$ordered->item_id] = bcadd($previousRejected, $rejected, 4);
                 $details[]=['item'=>$line['item'],'accepted'=>$accepted,'rejected'=>$rejected,'unit'=>$ordered->unit,
                     'factor'=>$ordered->factor,'base'=>$base,'lot'=>$lot,'agreed_price'=>$ordered->pack_price,'actual_price'=>$price,
                     'reason'=>$line['reason'] ?? null,'value'=>$value,'ownership'=>$own ? 'own' : 'consignment'];
@@ -125,7 +131,7 @@ class Compras
             if ($total<=0 || $total!==Dinero::cents($data['total'])) {
                 throw ValidationException::withMessages(['total'=>'El importe debe corresponder al valor pendiente de la recepción.']);
             }
-            $evidence=isset($data['evidence']) ? $case->evidence()->findOrFail($data['evidence'])->id : null;
+            $evidence=isset($data['evidence']) ? $case->evidence()->visibleTo(User::findOrFail($actor), $case)->findOrFail($data['evidence'])->id : null;
             if ($case->scope==='real' && !$evidence) {
                 throw ValidationException::withMessages(['evidence'=>'Vincula la factura externa guardada en Documentos.']);
             }
@@ -146,7 +152,7 @@ class Compras
             if (DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)->exists()) return;
             $invoice=DB::table('stock_invoices')->where('receipt_id',$lot->receipt_id)->first();
             abort_if($data['on']<$lot->received_on,422,'La devolución debe ser posterior a la recepción.');
-            $evidence=isset($data['evidence']) ? $case->evidence()->findOrFail($data['evidence'])->id : null;
+            $evidence=isset($data['evidence']) ? $case->evidence()->visibleTo(User::findOrFail($actor), $case)->findOrFail($data['evidence'])->id : null;
             if ($invoice && $case->scope==='real' && !$evidence) {
                 throw ValidationException::withMessages(['evidence'=>'Vincula el respaldo externo de la devolución facturada.']);
             }
@@ -167,6 +173,31 @@ class Compras
             DailyOperation::create(['case_id'=>$case->id,'movement_id'=>$entry->movement_id,'original_id'=>$original->id,
                 'submission_key'=>(string)Str::uuid(),'kind'=>'pay','payment_mode'=>'credit','party'=>$original->party,
                 'amount'=>Dinero::decimal($cost)]);
+        },3);
+    }
+
+    public function settleConsignment(CaseFile $case, int $actor, int $supplierId, array $data): int
+    {
+        return DB::transaction(function () use ($case,$actor,$supplierId,$data) {
+            CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $supplier = DB::table('stock_suppliers')->where('case_id',$case->id)->find($supplierId);
+            abort_unless($supplier,404);
+            $prior = DB::table('consignment_settlements')->where('case_id',$case->id)->where('request_key',$data['key'])->first();
+            if ($prior) {
+                abort_unless($prior->user_id === $actor && $prior->supplier_id === $supplierId && $prior->due_on === $data['due_on'],409);
+                return $prior->id;
+            }
+            $rows = DB::table('consignment_activity as a')->join('stock_lots as l','l.id','=','a.lot_id')
+                ->where('l.case_id',$case->id)->where('l.supplier_id',$supplierId)->whereNull('a.settlement_id')->get(['a.id','a.due']);
+            $amount = (int)$rows->sum('due');
+            if ($amount <= 0) throw ValidationException::withMessages(['amount'=>'No hay un saldo positivo. Los créditos quedan para la siguiente liquidación.']);
+            $id = DB::table('consignment_settlements')->insertGetId(['case_id'=>$case->id,'supplier_id'=>$supplierId,
+                'user_id'=>$actor,'request_key'=>$data['key'],'due_on'=>$data['due_on'],'amount'=>$amount]);
+            $entry = $this->book->post($case,$actor,today()->toDateString(),'LIQ-'.$id,'Liquidación de consignación','purchase',
+                ['2105'=>$amount],['2101'=>$amount],'consignment',['party'=>$supplier->name,'due_on'=>$data['due_on'],'amount'=>$amount]);
+            DB::table('consignment_settlements')->where('id',$id)->update(['entry_id'=>$entry->id]);
+            DB::table('consignment_activity')->whereIn('id',$rows->pluck('id'))->update(['settlement_id'=>$id]);
+            return $id;
         },3);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use App\Models\Evidence;
 use Illuminate\Validation\Rule;
 
 class GuardarOperacionRequest extends FormRequest
@@ -15,7 +16,7 @@ class GuardarOperacionRequest extends FormRequest
     public function rules(): array
     {
         $case = $this->route('case');
-        $selectedEvidence = Rule::exists('evidence', 'id')->where('case_id', $case->id);
+        $selectedEvidence = Evidence::visibleRule($case, $this->user());
 
         return [
             'reference' => ['required', 'string', 'max:100'],

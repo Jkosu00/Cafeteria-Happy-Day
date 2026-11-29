@@ -26,29 +26,33 @@
 <section class="panel"><h2>Verificación cruzada</h2><p class="muted">Diferencia = aplicación − memoria independiente. Ingresa la TIR en puntos porcentuales (por ejemplo, 26.97).</p>
 <div class="table-wrap form-section"><table><thead><tr><th>Opción</th><th>Indicador</th><th>Unidad</th><th class="num">Aplicación</th><th class="num">Manual</th><th class="num">Diferencia</th><th>Estado</th></tr></thead><tbody>
 @foreach($options as $code=>$name)
-@foreach(\App\Services\Informes\ReportService::METRICS as $key=>[$label,$unit,$tolerance])
+@foreach($currentScores->get($code,[]) as $key=>$metric)
 @php
-$score=$currentScores->get($code)[$key] ?? null;
+$score=$metric['value'];
+$label=$metric['label'];
+$unit=$metric['unit'];
 $control=$controls->get("$code.$key");
-$decimals=$key==='bc' ? 4 : 2;
+$decimals=$unit==='razón' ? 4 : 2;
 @endphp
-<tr><th>{{ $name }}</th><td><a href="{{ route('investment.compare',[$case,$run]) }}#detalle-{{ $code }}">{{ $label }} · Ver cálculo</a></td><td>{{ $unit }}</td><td class="num">{{ $score===null ? '—' : number_format($score,$decimals) }}</td>
-<td class="num">{{ $control ? number_format((float)$control->manual,$decimals) : '—' }}</td><td class="num">{{ $control ? number_format((float)$control->difference,5) : '—' }}</td>
-<td>@if($control)<x-status :value="$control->within_tolerance ? 'pass' : 'fail'" /> <small>Anexo {{ $control->evidence_id }} · {{ $control->reviewer?->name }} · {{ $control->created_at->format('d/m/Y H:i') }}</small>
+<tr><th>{{ $name }}</th><td><a href="{{ route('investment.compare',[$case,$run]) }}#detalle-{{ $code }}">{{ $label }} · Ver cálculo</a></td><td>{{ $unit }}<br><small>Tolerancia {{ $metric['tolerance'] }}</small></td><td class="num">{{ $score===null ? '—' : number_format($score,$decimals) }}</td>
+<td class="num">{{ $control && !$control->indeterminate ? number_format((float)$control->manual,$decimals) : '—' }}</td><td class="num">{{ $control && !$control->indeterminate ? number_format((float)$control->difference,5) : '—' }}</td>
+<td>@if($control)<x-status :value="$control->within_tolerance ? 'pass' : 'fail'" /> <small>@if(isset($visibleEvidence[$control->evidence_id])) Anexo {{ $control->evidence_id }} · @endif {{ $control->reviewer?->name }} · {{ $control->created_at->format('d/m/Y H:i') }}</small>
 <details><summary>Procedimiento</summary><p>{{ $control->procedure }}</p></details>
-@else{{ $score===null ? 'Sin valor comparable' : 'Pendiente' }}@endif</td></tr>
+@else{{ $metric['status']==='missing' ? 'Cálculo pendiente' : ($metric['status']==='indeterminate' ? 'Indeterminado · requiere justificación' : 'Pendiente de contraste') }}@endif</td></tr>
 @endforeach @endforeach
 </tbody></table></div>
 @can('review',$case)
 @if(auth()->id()!==$run->user_id)
-<details @if(old('manual')) open @endif><summary>Registrar memoria independiente</summary>
+<details @if(old('indicator')) open @endif><summary>Registrar memoria independiente</summary>
 <p class="muted">Adjunta la memoria en <a href="{{ route('evidence.index',$case) }}">Evidencias</a> con clase «Memoria independiente» y transcribe el resultado sobre los mismos supuestos.</p>
 <form action="{{ route('reports.control',[$case,$run]) }}" method="post" class="form-stack form-section" data-busy>@csrf
 <div class="form-row"><label>Alternativa<select name="alternative">@foreach($options as $code=>$label)<option value="{{ $code }}" @selected(old('alternative')===$code)>{{ $label }}</option>@endforeach</select></label>
-<label>Indicador<select name="indicator">@foreach(\App\Services\Informes\ReportService::METRICS as $key=>[$label,$unit])<option value="{{ $key }}" @selected(old('indicator')===$key)>{{ $label }} · {{ $unit }}</option>@endforeach</select></label>
-<label>Resultado manual<input name="manual" type="number" step="any" required value="{{ old('manual') }}"></label></div>
+<label>Indicador<select name="indicator">@foreach($currentScores->reduce(fn($all,$metrics)=>array_replace($all,array_filter($metrics,fn($metric)=>$metric['status']!=='missing')),[]) as $key=>$metric)<option value="{{ $key }}" @selected(old('indicator')===$key)>{{ str_contains($key,'_delta_') ? (str_starts_with($key,'tir') ? 'TIR incremental' : 'ΔVPN')." frente a ".explode(':',$key)[1].(str_contains($key,'_after:') ? ' · Después de impuesto' : ' · Antes de impuesto') : $metric['label'] }}</option>@endforeach</select></label>
+<label>Resultado manual<input name="manual" type="number" step="any" value="{{ old('manual') }}"></label></div>
+<label><input type="checkbox" name="indeterminate" value="1" @checked(old('indeterminate'))> Indeterminado (deja el resultado vacío y justifica en el procedimiento)</label>
 @include('evidence.select',['field'=>'evidence_id','required'=>true,'selected'=>old('evidence_id')])
 <label>Fórmula, sustitución, factor y tabla anual<textarea name="procedure" required minlength="12" maxlength="4000">{{ old('procedure') }}</textarea></label>
+<label>Explicación de la diferencia (obligatoria si supera la tolerancia)<textarea name="explanation" maxlength="1500">{{ old('explanation') }}</textarea></label>
 <button class="btn btn-primary">Guardar resultado de control</button></form></details>
 @endif
 @endcan

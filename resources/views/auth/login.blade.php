@@ -7,14 +7,28 @@
         <div class="login-inner">
             <img src="{{ asset('identidad/logo-original.webp') }}" class="login-logo" alt="Logo de Cafetería Happy Day">
             <p class="eyebrow">GESTIÓN DE CAFETERÍA</p>
+            @if(config('happyday.instance_label'))
+                <p class="instance-label">{{ config('happyday.instance_label') }}</p>
+            @endif
             <h1>Iniciar sesión</h1>
             <p class="muted">Ingresa con tu cuenta para abrir tu puesto de trabajo.</p>
             @include('layouts.messages')
             <form action="{{ route('login.store') }}" method="post" class="form-stack">
                 @csrf
-                <label>Correo electrónico<input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required placeholder="correo@ejemplo.com"></label>
-                <label>Contraseña<input type="password" name="password" autocomplete="current-password" required placeholder="Tu contraseña"></label>
-                <button class="btn btn-primary">Entrar <x-icon name="log-in" /></button>
+                <div class="login-field">
+                    <label for="login-email">Correo electrónico</label>
+                    <input id="login-email" type="email" name="email" value="{{ old('email') }}" autocomplete="username" required placeholder="correo@ejemplo.com" @error('email') aria-invalid="true" aria-describedby="login-email-error" @enderror>
+                    @error('email')<span id="login-email-error" class="login-field-error">{{ $message }}</span>@enderror
+                </div>
+                <div class="login-field">
+                    <label for="login-password">Contraseña</label>
+                    <div class="login-password">
+                        <input id="login-password" type="password" name="password" autocomplete="current-password" required @error('password') aria-invalid="true" aria-describedby="login-password-error" @enderror>
+                        <button type="button" class="btn btn-secondary" data-toggle-password aria-controls="login-password" hidden>Mostrar</button>
+                    </div>
+                    @error('password')<span id="login-password-error" class="login-field-error">{{ $message }}</span>@enderror
+                </div>
+                <button type="submit" class="btn btn-primary">Entrar <x-icon name="log-in" /></button>
             </form>
             <p class="login-foot"><x-icon name="lock-keyhole" /> Acceso privado · Jocoro, El Salvador</p>
         </div>

@@ -26,7 +26,7 @@ class AsientoController extends Controller
         abort_if($copy?->kind === 'reversal', 409, 'Selecciona el asiento original para duplicar sus datos.');
 
         return view('contabilidad.operation', ['case' => $case, 'period' => $period, 'entry' => null, 'copy' => $copy,
-            'accounts' => $case->accounts()->where('active', true)->orderBy('code')->get(), 'evidence' => $case->evidence()->orderBy('title')->get()]);
+            'accounts' => $case->accounts()->where('active', true)->orderBy('code')->get(), 'evidence' => $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get()]);
     }
 
     public function prepare(CaseFile $case, int $movement)
@@ -37,7 +37,7 @@ class AsientoController extends Controller
         abort_unless($period->status==='open' && !$imported->excluded_at && !$imported->entries()->whereIn('status',['draft','published'])->exists(), 409, 'El movimiento ya tiene asiento o su periodo está cerrado.');
 
         return view('contabilidad.operation', compact('case', 'period', 'imported') + ['entry' => null,
-            'accounts' => $case->accounts()->where('active', true)->orderBy('code')->get(), 'evidence' => $case->evidence()->orderBy('title')->get()]);
+            'accounts' => $case->accounts()->where('active', true)->orderBy('code')->get(), 'evidence' => $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get()]);
     }
 
     public function store(GuardarOperacionRequest $request, CaseFile $case, int $period, Libro $libro, GuardarEvidencia $support)
@@ -117,7 +117,7 @@ class AsientoController extends Controller
             if($order) $origin=['route'=>'stock.order','id'=>$order,'label'=>'Ver pedido y recepción'];
         }
 
-        return view('contabilidad.entry', compact('case', 'period', 'entry', 'copyPeriod', 'origin') + ['files' => $case->evidence()->orderBy('title')->get(), 'totals' => $libro->totales($entry->lines->toArray())]);
+        return view('contabilidad.entry', compact('case', 'period', 'entry', 'copyPeriod', 'origin') + ['files' => $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get(), 'totals' => $libro->totales($entry->lines->toArray())]);
     }
 
     public function edit(CaseFile $case, int $entry)

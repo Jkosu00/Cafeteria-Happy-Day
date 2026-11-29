@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Alternative;
 use App\Models\CaseFile;
+use App\Models\Evidence;
 use App\Services\Inversion\CompararAlternativas;
 use App\Services\Inversion\GuardarCorrida;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ class EvaluacionController extends Controller
         $decision=$request->filled('decision') ? $case->decisions()->findOrFail($request->integer('decision')) : $decisions->first();
         $alternatives=$decision ? $decision->alternatives()->with('checks.evidence','batch','assets')->orderBy('id')->get() : collect();
         $inputs = $case->inputs()->with('evidence')->orderBy('id')->get()->keyBy('key');
-        $files = $case->evidence()->orderBy('title')->get();
+        $files = $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get();
         $periods=$case->periods()->where('status','closed')->where('review_required',false)->latest('starts_on')->get();
         $recent=$case->runs()->when($decision,fn($q)=>$q->whereHas('scenarioVersion',fn($s)=>$s->where('decision_id',$decision->id)))->latest('id')->first();
 
@@ -31,17 +32,20 @@ class EvaluacionController extends Controller
             ->selectRaw("COALESCE(m.loss_stage,'pending') AS stage,i.unit,-SUM(m.quantity) AS quantity,-SUM(m.value) AS cost")
             ->groupByRaw("COALESCE(m.loss_stage,'pending'),i.unit")->get();
 
-        return view('inversion.index', compact('case','alternatives','inputs','files','periods','recent','decision','decisions','preparations','storageLosses'));
+        $costAccounts = $case->accounts()->where('group','expense')->where('active',true)->orderBy('code')->get();
+        return view('inversion.index', compact('costAccounts','case','alternatives','inputs','files','periods','recent','decision','decisions','preparations','storageLosses'));
     }
 
     public function update(Request $request, CaseFile $case, int $alternative)
     {
         Gate::authorize('evaluate', $case);
-        $evidence = Rule::exists('evidence', 'id')->where('case_id', $case->id);
+        $evidence = Evidence::visibleRule($case, request()->user());
         $data = $request->validate([
             'version' => 'required|integer|min:1', 'name' => 'required|string|max:120', 'package' => 'required|string|max:2000',
             'zero_baseline'=>'nullable|boolean',
             'fields' => ['nullable', 'array:'.implode(',', array_keys(Alternative::fields()))],
+            'fields.*.ledger_account' => 'nullable|integer|min:1',
+            'fields.*.ledger_factor' => 'nullable|decimal:0,6|gt:0|max:366',
             'fields.*.value' => 'nullable|decimal:0,10|min:0|max:9999999999',
             'fields.*.nature' => 'nullable|in:pending,estimated,documented', 'fields.*.date' => 'nullable|date_format:Y-m-d',
             'fields.*.note' => 'nullable|string|max:1000', 'fields.*.sources' => 'nullable|array|max:20', 'fields.*.sources.*' => ['integer', $evidence],
@@ -68,13 +72,26 @@ class EvaluacionController extends Controller
                     'key'=>"alt.{$record->code}.$key",'label'=>Alternative::fields()[$key][0],
                     'unit'=>Alternative::fields()[$key][1],'dependency'=>Alternative::fields()[$key][2],
                 ]);
+                $ledgerSource = $item->ledger_source;
+                if (array_key_exists('ledger_account',$input)) {
+                    Gate::authorize('bookRead',$case);
+                    $ledgerSource = null;
+                    if (isset($input['ledger_account'])) {
+                        abort_unless(in_array($key,Alternative::LEDGER_COSTS,true),422);
+                        $account = $case->accounts()->where('group','expense')->where('active',true)->findOrFail($input['ledger_account']);
+                        if (!isset($input['ledger_factor']) || blank($input['note'] ?? null)) {
+                            throw ValidationException::withMessages(["fields.$key.ledger_factor"=>'Indica el factor anual y justifica la atribución.']);
+                        }
+                        $ledgerSource = ['account_id'=>$account->id,'factor'=>bcadd($input['ledger_factor'],'0',6)];
+                    }
+                }
                 $valueBefore = $item->value === null ? null : (float) $item->value;
-                $nature = $value === null ? 'pending' : ($input['nature'] ?? 'estimated');
-                $sources = array_unique($input['sources'] ?? []);
-                if ($valueBefore !== ($value === null ? null : (float) $value) || $item->nature !== $nature
+                $nature = $value === null && $ledgerSource === null ? 'pending' : ($input['nature'] ?? 'estimated');
+                $sources = $item->sourceIdsForUpdate($case, $request->user(), $input['sources'] ?? []);
+                if ($ledgerSource != $item->ledger_source || $valueBefore !== ($value === null ? null : (float) $value) || $item->nature !== $nature
                     || $item->effective_on?->toDateString() !== ($input['date'] ?? null) || $item->note !== ($input['note'] ?? null)
                     || $item->evidence()->pluck('evidence.id')->sort()->values()->all() !== collect($sources)->map(fn ($id) => (int) $id)->sort()->values()->all()) {
-                    $item->update(['value' => $value, 'effective_on' => $input['date'] ?? null, 'nature' => $nature, 'note' => $input['note'] ?? null, 'version' => $item->version + 1]);
+                    $item->update(['ledger_source'=>$ledgerSource,'value' => $value, 'effective_on' => $input['date'] ?? null, 'nature' => $nature, 'note' => $input['note'] ?? null, 'version' => $item->version + 1]);
                     $item->evidence()->syncWithPivotValues($sources, ['case_id' => $case->id, 'confirms' => $item->label]);
                 }
             }
@@ -158,8 +175,8 @@ class EvaluacionController extends Controller
             $graphSeries[]=['label'=>'Original','values'=>array_map(fn($code)=>$metric($old->get($code)?->data ?? []),$ordered)];
         }
         if ($selected) $graphSeries[]=['label'=>$original ? 'Simulado' : 'Calculado','values'=>array_map(fn($code)=>$metric($indicators->get($code)?->data ?? []),$ordered)];
-        $replacements=$selected ? $selected->replacements()->with('evidence')->get() : collect();
-        $files=$case->evidence()->orderBy('title')->get();
+        $replacements=$selected ? $selected->replacements()->with(['evidence' => fn ($query) => $query->visibleTo(request()->user(), $case)])->get() : collect();
+        $files=$case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get();
         $approval=$selected ? DB::table('investment_approvals')->where('case_id',$case->id)->where('run_id',$selected->id)->first() : null;
         return view('inversion.compare',compact('case','runs','selected','indicators','annual','original','replacements','files','graphSeries','approval'));
     }
@@ -206,7 +223,7 @@ class EvaluacionController extends Controller
         Gate::authorize('evaluate', $case);
         $run = $case->runs()->with('scenarioVersion')->findOrFail($run);
         $data = $request->validate(['title'=>'nullable|string|max:150',
-            'evidence_id'=>['nullable','integer',Rule::exists('evidence','id')->where('case_id',$case->id)],
+            'evidence_id'=>['nullable','integer',Evidence::visibleRule($case, request()->user())],
             'investment' => 'required|numeric|min:0|max:9999999999', 'current_value' => 'nullable|numeric|min:0|max:9999999999',
             'next_value' => 'nullable|required_with:current_value|numeric|min:0|max:9999999999', 'next_cost' => 'nullable|required_with:current_value|numeric|min:0|max:9999999999',
             'rows' => 'required|array|min:1|max:50', 'rows.*.cost' => 'nullable|numeric|min:0|max:9999999999', 'rows.*.resale' => 'nullable|numeric|min:0|max:9999999999']);

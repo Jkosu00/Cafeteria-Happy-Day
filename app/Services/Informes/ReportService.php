@@ -20,13 +20,39 @@ class ReportService
         return collect($run->scenarioVersion->snapshot['alternatives'])->sortBy('id')->map(fn($option)=>$option['name'])->all();
     }
 
-    public function metricsFor(Run $run,array $score): array
+    public function metricsFor(Run $run,array $score,string $code): array
     {
-        return match($run->comparison['criterion'] ?? 'vpn_before'){
-            'cost'=>['caue'=>$score['cost']['caue'] ?? $score['before']['caue'] ?? null],
-            'vpn_after'=>$score['after'] ?? [],
-            default=>$score['before'] ?? [],
-        };
+        $rows = [];
+        $legacyAfter = version_compare($run->engine_version,'2.1.0','<') && ($run->comparison['criterion'] ?? null)==='vpn_after';
+        foreach (['before'=>'Antes de impuesto','after'=>'Después de impuesto'] as $basis=>$title) {
+            $data = $score[$basis] ?? null;
+            foreach (self::METRICS as $key=>[$label,$unit,$tolerance]) {
+                $id = $basis===($legacyAfter ? 'after' : 'before') ? $key : $key.'_'.$basis;
+                $value = $data[$key] ?? null;
+                if ($basis==='before' && $key==='caue') $value ??= $score['cost']['caue'] ?? null;
+                $rows[$id] = ['label'=>"$label · $title",'unit'=>$unit,'tolerance'=>$tolerance,'value'=>$value,
+                    'status'=>$value!==null ? 'numeric' : ($data!==null && in_array($key,['tir','bc'],true) ? 'indeterminate' : 'missing')];
+            }
+        }
+        $alternatives = $run->scenarioVersion->snapshot['alternatives'];
+        foreach ($run->comparison['deltas'] ?? [] as $delta) {
+            if ($delta['target']!==$code) continue;
+            if (collect([$code,$delta['base']])->contains(fn ($option)=>in_array('fail',array_column($alternatives[$option]['checks'] ?? [],'state'),true))) continue;
+            foreach (['before'=>'Antes de impuesto','after'=>'Después de impuesto'] as $basis=>$title) {
+                $increment = $delta['incremental'][$basis] ?? null;
+                if ($increment===null) continue;
+                $order = $increment['direction']===1 ? [$code,$delta['base']] : [$delta['base'],$code];
+                $rows["vpn_delta_{$basis}:".$delta['base']] = [
+                    'label'=>"ΔVPN {$order[0]} − {$order[1]} · $title",'unit'=>'USD','tolerance'=>.01,
+                    'value'=>$increment['vpn'],'status'=>'numeric',
+                ];
+                $rows["tir_delta_{$basis}:".$delta['base']] = [
+                    'label'=>"TIR incremental {$order[0]} − {$order[1]} · $title",'unit'=>'puntos porcentuales','tolerance'=>.01,
+                    'value'=>$increment['tir'],'status'=>$increment['tir']===null ? 'indeterminate' : 'numeric',
+                ];
+            }
+        }
+        return $rows;
     }
 
     public function controls(Run $run)
@@ -39,6 +65,9 @@ class ReportService
     {
         $messages = [];
         $scenario = $run->scenarioVersion;
+        if (version_compare($run->engine_version,'2.1.0','<')) {
+            $messages[] = 'Genera una corrida vigente con flujos incrementales para la verificación completa.';
+        }
         $snapshot = $scenario->snapshot;
         $period = $scenario->period;
         if ($case->scope !== 'real') {
@@ -62,14 +91,13 @@ class ReportService
                 break;
             }
         }
-        foreach (['opening','sales','inventory','liquidity','rate',...(($run->comparison['criterion'] ?? 'vpn_before')==='vpn_after' ? ['tax'] : [])] as $key) {
+        foreach (['opening','sales','inventory','liquidity','rate','tax'] as $key) {
             if (! ($snapshot['general'][$key]['supported'] ?? false)) {
                 $messages[] = 'Completa dos fuentes independientes para '.($snapshot['general'][$key]['label'] ?? $key).'.';
             }
         }
-        $criterion=$run->comparison['criterion'] ?? 'vpn_before';
         $effectiveRate = $snapshot['settings']['entered_rate'] ?? 100 * $scenario->rate;
-        if (abs($effectiveRate-(float)($snapshot['general']['rate']['value'] ?? 0))>1e-7 || ($criterion==='vpn_after' && ($scenario->tax_rate===null || abs((float)$scenario->tax_rate*100-(float)($snapshot['general']['tax']['value'] ?? 0))>1e-7))) {
+        if (abs($effectiveRate-(float)($snapshot['general']['rate']['value'] ?? 0))>1e-7 || ($scenario->tax_rate===null || abs((float)$scenario->tax_rate*100-(float)($snapshot['general']['tax']['value'] ?? 0))>1e-7)) {
             $messages[] = 'La TMAR y el impuesto de la corrida deben coincidir con los supuestos respaldados.';
         }
         if ($decisionInfo=$snapshot['decisionInfo'] ?? null) {
@@ -105,31 +133,24 @@ class ReportService
                 }
             }
             $data=$indicator->data;
-            $metrics=$this->metricsFor($run,$data);
-            if (!isset($metrics[$criterion==='cost' ? 'caue' : 'vpn'])) {
-                $messages[]=$alt['name'].' está por completar para este criterio.';
-                continue;
-            }
+            if (in_array('fail',array_column($alt['checks'],'state'),true)) continue;
+            $metrics=$this->metricsFor($run,$data,$code);
             if (!($alt['zero_baseline'] ?? ($code==='R' && (float)$alt['reference_budget']===0.))) {
                 $needed=FlujoIncremental::COST_FIELDS;
                 if (($alt['fields']['investment']['value'] ?? null)===null) {
                     $needed=[...array_diff($needed,['investment']),'purchase_price','installation','initial_other'];
                 }
                 if ($scenario->perspective==='cash') $needed=array_diff($needed,['opportunity']);
-                if ($criterion!=='cost') {
-                    if (!empty($alt['savings'])) {
-                        if (($alt['savings']['nature'] ?? null)!=='documented' || empty($alt['savings']['evidence'])) {
-                            $messages[]=$alt['name'].' requiere medición o registro documentado del ahorro.';
-                        }
-                    } else {
-                        $needed=[...$needed,...($data['breakdown']['measurement'] ? ['baseline_kg','baseline_loss','pilot_kg','pilot_loss','annual_kg','avoidable_kg_cost'] : ['benefit'])];
+                if (!empty($alt['savings'])) {
+                    if (($alt['savings']['nature'] ?? null)!=='documented' || empty($alt['savings']['evidence'])) {
+                        $messages[]=$alt['name'].' requiere medición o registro documentado del ahorro.';
                     }
+                } else {
+                    $needed=[...$needed,...(!empty($data['breakdown']['measurement']) ? ['baseline_kg','baseline_loss','pilot_kg','pilot_loss','annual_kg','avoidable_kg_cost'] : ['benefit'])];
                 }
-                if ($criterion==='vpn_after') {
-                    if (empty($alt['assets'])) $needed=[...$needed,'asset_cost','book_residual','life','fiscal_life'];
-                    if (isset($alt['fields']['exit_tax_rule']['value'])) $needed[]='exit_tax_rule';
-                    if ((float)($alt['fields']['exit_tax_rule']['value'] ?? 0)===1.) $needed[]='fiscal_book_exit';
-                }
+                if (empty($alt['assets'])) $needed=[...$needed,'asset_cost','book_residual','life','fiscal_life'];
+                if (isset($alt['fields']['exit_tax_rule']['value'])) $needed[]='exit_tax_rule';
+                if ((float)($alt['fields']['exit_tax_rule']['value'] ?? 0)===1.) $needed[]='fiscal_book_exit';
                 if (collect($alt['assets'] ?? [])->contains(fn($asset)=>$asset['evidence']===null)) {
                     $messages[]=$alt['name'].' requiere respaldo de clasificación y costo por partida.';
                 }
@@ -137,13 +158,16 @@ class ReportService
                 if ($unverified) $messages[]=$alt['name'].' requiere una ficha de costos con fuentes independientes para '.
                     implode(', ',array_map(fn($field)=>Alternative::fields()[$field][0],$unverified)).'.';
             }
-            foreach (array_keys(self::METRICS) as $indicatorKey) {
-                if (!isset($metrics[$indicatorKey])) {
+            foreach ($metrics as $indicatorKey=>$metric) {
+                $label = $code.' · '.$metric['label'];
+                if ($metric['status']==='missing') {
+                    $messages[] = "$label requiere completar el cálculo.";
                     continue;
                 }
                 $review = $controls->get("$code.$indicatorKey");
-                if (! $review?->within_tolerance || $review->user_id === $run->user_id || ! $review->evidence) {
-                    $messages[] = "$code · ".self::METRICS[$indicatorKey][0].' requiere memoria independiente dentro de tolerancia.';
+                if (!$review?->within_tolerance || $review->user_id===$run->user_id || !$review->evidence
+                    || (bool)$review->indeterminate !== ($metric['status']==='indeterminate')) {
+                    $messages[] = "$label requiere memoria independiente dentro de tolerancia o justificación de indeterminación.";
                 }
             }
         }
@@ -202,10 +226,14 @@ class ReportService
     private function internal(Run $run, array $blockers): array
     {
         $snapshot = $run->scenarioVersion->snapshot;
-        $controls = $this->controls($run)->map(fn ($control) => ['alternative' => $control->alternative, 'indicator' => $control->indicator,
-            'manual' => (float) $control->manual, 'difference' => (float) $control->difference, 'within' => $control->within_tolerance,
-            'procedure' => $control->procedure, 'annex' => $control->evidence_id, 'reviewer' => $control->user_id])->all();
         $indicators = $run->indicators()->get()->mapWithKeys(fn ($indicator) => [$indicator->alternative => $indicator->data])->all();
+        $metrics = collect($indicators)->map(fn ($score,$code) => $this->metricsFor($run,$score,$code));
+        $controls = $this->controls($run)->map(fn ($control) => ['alternative' => $control->alternative, 'indicator' => $control->indicator,
+            'application'=>$metrics->get($control->alternative)[$control->indicator]['value'] ?? null,
+            'label'=>$metrics->get($control->alternative)[$control->indicator]['label'] ?? $control->indicator,
+            'tolerance'=>$metrics->get($control->alternative)[$control->indicator]['tolerance'] ?? null,
+            'manual' => $control->indeterminate ? null : (float)$control->manual, 'difference' => $control->indeterminate ? null : (float)$control->difference, 'within' => $control->within_tolerance,
+            'procedure' => $control->procedure, 'annex' => $control->evidence_id, 'reviewer' => $control->user_id])->all();
         $annual = $run->annualRows()->get()->groupBy('alternative')->map(fn ($items) => $items->pluck('data')->all())->all();
         $annexes = collect($snapshot['company']['letter'])->keyBy('id');
         foreach ($snapshot['general'] as $input) {
@@ -222,7 +250,7 @@ class ReportService
         foreach ($snapshot['alternatives'] as $alternative) {
             if ($source=$alternative['savings']['evidence'] ?? null) $annexes->put($source['id'],$source);
             foreach ($alternative['fields'] as $input) {
-                foreach ($input['sources'] as $source) {
+                foreach ([...$input['sources'],...($input['ledger']['sources'] ?? [])] as $source) {
                     $annexes->put($source['id'], $source);
                 }
             }
@@ -239,6 +267,7 @@ class ReportService
         }
         foreach ($this->controls($run) as $control) {
             $file = $control->evidence;
+            if (!$file) continue;
             $annexes->put($file->id, ['id' => $file->id, 'title' => $file->title, 'locator' => $file->locator, 'origin' => $file->origin, 'sha256' => $file->sha256]);
         }
 

@@ -6,7 +6,7 @@
 @php($names=$items->keyBy('id'))
 @php($supplierNames=$suppliers->pluck('name','id'))
 @php($places=$locations->pluck('name','id'))
-@php($qty=fn($value)=>rtrim(rtrim((string)$value,'0'),'.'))
+@php($qty=fn($value)=>(str_contains((string)$value,'.') ? rtrim(rtrim((string)$value,'0'),'.') : (string)$value))
 @php($statuses=['draft'=>'Borrador','approved'=>'Autorizado','partial'=>'Recepción parcial','received'=>'Recibido'])
 <div class="pos-stock-layout">
 <section class="panel"><div class="group-title"><h2>Pedidos por recibir</h2><a href="{{ route('stock.history',[$case,'pedidos']) }}">Ver todos</a></div>
@@ -34,7 +34,11 @@
 </tbody></table></div></section>
 
 <section class="panel"><div class="group-title"><h2>Tandas en curso</h2><a href="{{ route('stock.history',[$case,'tandas']) }}">Ver todas</a></div>
-@can('kitchenWork',$case)<details><summary>Empezar preparación</summary><form class="form-stack" method="post" action="{{ route('stock.start',$case) }}" data-busy>@csrf
+@can('kitchenWork',$case)<details @if(old('preparation_key') && $errors->any()) open @endif><summary>Empezar preparación</summary><form class="form-stack" method="post" action="{{ route('stock.start',$case) }}" data-busy>@csrf
+<label>Receta de referencia<select name="recipe_id"><option value="">Sin versión previa</option>@foreach($recipes as $recipe)<option value="{{ $recipe->id }}">{{ $recipe->name }} · v{{ $recipe->version }} · producible {{ $recipe->possible_yield }}</option>@endforeach</select></label>
+<label>Rendimiento estándar para guardar una nueva versión (opcional)<input type="number" step=".0001" min=".0001" name="expected_yield"></label>
+<p>Una nueva versión toma como estándar los insumos de esta tanda. En tandas posteriores elige la versión y registra los insumos efectivamente utilizados.</p>
+<input type="hidden" name="preparation_key" value="{{ old('preparation_key',$key) }}">
 <label>Nombre de la tanda<input name="label" placeholder="Ej. Pollo · almuerzo · 2.ª tanda" required maxlength="120" value="{{ old('label') }}"></label>
 <div class="form-row"><label>Producto listo<select name="output" required>@foreach($items->where('active',true)->where('policy','tracked') as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</select></label>
 <label>Ubicación de servicio<select name="location" required>@foreach($locations as $place)<option value="{{ $place->id }}">{{ $place->name }}</option>@endforeach</select></label></div>
@@ -42,7 +46,7 @@
 <div class="form-row">
 <label>Insumo {{ $i+1 }}<select name="ingredients[{{ $i }}][item]" @required($i===0)><option value="">Selecciona</option>@foreach($items->where('active',true)->where('policy','tracked') as $item)<option value="{{ $item->id }}">{{ $item->name }} · {{ $item->unit }}</option>@endforeach</select></label>
 <label>Cantidad en unidad base<input name="ingredients[{{ $i }}][quantity]" type="number" min=".0001" step=".0001" @required($i===0)></label>
-<label>Partida física<select name="ingredients[{{ $i }}][lot]"><option value="">Sugerir por vencimiento</option>@foreach($lots as $lot)<option value="{{ $lot->id }}">#{{ $lot->id }} · {{ $names[$lot->item_id]->name }} · {{ $places[$lot->location_id] }}</option>@endforeach</select></label>
+<label>Partida física<select name="ingredients[{{ $i }}][lot]"><option value="">Sugerir por vencimiento</option>@foreach($usableLots as $lot)<option value="{{ $lot->id }}">#{{ $lot->id }} · {{ $names[$lot->item_id]->name }} · {{ $places[$lot->location_id] }}</option>@endforeach</select></label>
 </div>
 @endfor
 <button class="btn btn-primary">Confirmar insumos</button>
@@ -55,7 +59,7 @@
 <form class="form-row" action="{{ route('stock.finish',[$case,$prep->id]) }}" method="post" data-busy>@csrf
 <label>Porciones útiles<input name="portions" type="number" step=".0001" min="0" required></label>
 @can('account',$case)<label>Conversión asignada USD<input name="conversion" type="number" step=".01" min="0"></label>@endcan
-<label>Vencimiento<input name="expires_on" type="date"></label><button class="btn btn-secondary">Lista para servir</button>
+<label>Vencimiento<input name="expires_on" type="date" min="{{ today()->toDateString() }}" value="{{ old('expires_on') }}"></label><button class="btn btn-secondary">Lista para servir</button>
 </form>
 @elseif(auth()->user()->can('kitchenWork',$case) && $prep->status==='ready')
 <details><summary>Conciliar y cerrar tanda</summary>
@@ -73,18 +77,19 @@
 </section>
 </div>
 <section class="panel"><div class="group-title"><h2>Partidas con saldo</h2><a href="{{ route('stock.history',[$case,'partidas']) }}">Ver todas</a></div>
-<div class="table-wrap"><table><thead><tr><th>Artículo</th><th>Ubicación</th><th>Proveedor o lote</th><th>Vence</th><th>Saldo</th><th>Estado</th></tr></thead><tbody>
+<details><summary>Cómo leer las existencias</summary><p>Físico es el saldo de la partida. Reservado corresponde a pedidos vigentes. Disponible propio indica cuánto puede utilizarse después de reservas y controles de aptitud.</p></details>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Saldos por partida"><table><thead><tr><th>Artículo</th><th>Ubicación</th><th>Proveedor o lote</th><th>Vence</th><th>Físico</th><th>Reservado</th><th>Disponible propio</th><th>Estado</th></tr></thead><tbody>
 @forelse($lots as $lot)<tr><th><a href="{{ route('stock.trace',[$case,$lot->id]) }}">{{ $names[$lot->item_id]->name }} · #{{ $lot->id }}</a></th>
 <td>{{ $places[$lot->location_id] }}</td><td>{{ $lot->external_lot ?: ($supplierNames[$lot->supplier_id] ?? 'Partida interna') }}</td><td>{{ $lot->expires_on ?? 'Por confirmar' }}</td>
-<td>{{ $qty($lot->quantity) }} {{ $names[$lot->item_id]->unit }}</td>
-<td>{{ $lot->blocked_at?'Inmovilizada':($lot->expires_on && $lot->expires_on<today()->toDateString()?'Vencida':($lot->ownership==='own'?'Disponible':'En consignación')) }}</td></tr>
-@empty<tr><td colspan="6">Registra una recepción para consultar el saldo por partida.</td></tr>@endforelse
+<td class="num">{{ $qty($lot->quantity) }} {{ $names[$lot->item_id]->unit }}</td><td class="num">{{ $qty($held->get($lot->id,0)) }}</td><td class="num"><strong>{{ $qty($free->get($lot->id,0)) }}</strong></td>
+<td><x-status :value="$lot->lot_status" />@if($lot->lot_status !== 'consignment' && $lot->ownership === 'consignment') · En consignación @endif</td></tr>
+@empty<tr><td colspan="8">Registra una recepción para consultar el saldo por partida.</td></tr>@endforelse
 </tbody></table></div></section>
 @can('posManage',$case)
 <section class="panel"><h2>Conteos por revisar</h2>
 @forelse($counts as $count)<article class="datum"><a href="{{ route('stock.trace',[$case,$count->lot_id]) }}">Partida #{{ $count->lot_id }}</a>
 <p>Contado {{ $qty($count->counted) }} · Libro {{ $qty($count->expected) }} · {{ $count->reason }}</p>
-<form action="{{ route('stock.count.approve',[$case,$count->id]) }}" method="post" data-busy>@csrf<button class="btn btn-secondary">Aprobar conteo #{{ $count->id }}</button></form>
+<form data-confirm="¿Aprobar este conteo y aplicar el ajuste de inventario?" action="{{ route('stock.count.approve',[$case,$count->id]) }}" method="post" data-busy>@csrf<button class="btn btn-secondary">Aprobar conteo #{{ $count->id }}</button></form>
 </article>@empty<p class="empty">No hay conteos por aprobar.</p>@endforelse
 </section>
 @endcan

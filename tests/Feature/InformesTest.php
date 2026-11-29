@@ -39,6 +39,25 @@ class InformesTest extends TestCase
         $this->actingAs($demo)->postJson(route('reports.control', [$case, $run]), $data)->assertForbidden();
         $this->actingAs($reviewer)->post(route('reports.control', [$case, $run]), $data)->assertRedirect();
         $this->assertTrue($run->controls()->firstOrFail()->within_tolerance);
+        $service = app(\App\Services\Informes\ReportService::class);
+        $this->assertStringContainsString('A · CAUE · Después de impuesto',implode(' ', $service->blockers($case,$run)));
+        $this->postJson(route('reports.control',[$case,$run]),array_replace($data,['indicator'=>'vpn_after','manual'=>'99']))
+            ->assertUnprocessable()->assertJsonValidationErrors('explanation');
+        $this->post(route('reports.control',[$case,$run]),array_replace($data,['indicator'=>'vpn_after','manual'=>'98.85']))
+            ->assertSessionHasNoErrors();
+        $this->post(route('reports.control',[$case,$run]),array_replace($data,[
+            'alternative'=>'R','indicator'=>'tir','manual'=>null,'indeterminate'=>true,
+            'procedure'=>'Los flujos diferenciales respecto a la base son nulos y no admiten una raíz única.',
+        ]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('controls',['run_id'=>$run->id,'indicator'=>'tir','indeterminate'=>true,'manual'=>null]);
+        $this->assertStringNotContainsString('A · VPN · Después de impuesto requiere',implode(' ', $service->blockers($case,$run)));
+        $ids = array_keys($service->metricsFor($run,$run->indicators()->where('alternative','A')->sole()->data,'A'));
+        $this->assertContains('tir_delta_after:R',$ids);
+        $this->assertContains('vpn_delta_after:R',$ids);
+        $this->postJson(route('reports.control',[$case,$run]),array_replace($data,[
+            'alternative'=>'C','indicator'=>'tir','manual'=>null,'indeterminate'=>true,
+        ]))->assertUnprocessable()->assertJsonValidationErrors('manual');
+
 
         $this->actingAs($demo);
         foreach (['internal', 'defense'] as $audience) {

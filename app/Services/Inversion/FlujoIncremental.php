@@ -6,7 +6,7 @@ use App\Models\Alternative;
 
 class FlujoIncremental
 {
-    public const VERSION='2.0.0';
+    public const VERSION='2.1.0';
 
     public const COST_FIELDS=['investment','energy_use','days','tariff','maintenance','supplies','work','opportunity','resale','retirement','working_capital','recovery'];
 

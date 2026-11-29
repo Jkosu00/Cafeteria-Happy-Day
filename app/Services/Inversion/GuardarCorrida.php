@@ -3,6 +3,7 @@
 namespace App\Services\Inversion;
 
 use App\Models\CaseFile;
+use App\Models\Period;
 use App\Models\Input;
 use App\Models\PeriodCost;
 use App\Services\Costos\CosteoPeriodo;
@@ -38,10 +39,45 @@ class GuardarCorrida
             $decisionInfo=$decision->only(['id','title','required_service','criterion','reference_code']);
             $order=$options->pluck('code')->all();
             $inputs = $case->inputs()->with('evidence')->orderBy('id')->get()->keyBy('key');
+            $accountIds = $inputs->filter(fn ($input) => $input->ledger_source !== null)
+                ->map(fn ($input) => $input->ledger_source['account_id'])->unique()->values();
+            $costLines = $period && $accountIds->isNotEmpty()
+                ? DB::table('lines as l')->join('entries as e','e.id','=','l.entry_id')
+                    ->join('accounts as a','a.id','=','l.account_id')
+                    ->leftJoin('movements as m','m.id','=','e.movement_id')
+                    ->where('l.case_id',$case->id)->where('e.period_id',$period->id)
+                    ->where('e.status','published')->where('e.kind','<>','opening')->where('a.group','expense')
+                    ->whereIn('l.account_id',$accountIds)->orderBy('l.id')
+                    ->selectRaw('l.account_id,a.code,l.id as line_id,e.id as entry_id,m.id as movement_id,m.evidence_id,l.debit-l.credit as amount')
+                    ->get()->groupBy('account_id')
+                : collect();
+            $ledgerEvidence = $case->evidence()->whereIn('id',$costLines->flatten(1)->pluck('evidence_id')->filter()->unique())
+                ->get()->keyBy('id');
             $alternatives = [];
             foreach ($options as $alternative) {
                 $fields = $inputs->filter(fn ($input) => str_starts_with($input->key, "alt.{$alternative->code}."))
                     ->mapWithKeys(fn ($input) => [substr($input->key, strrpos($input->key, '.') + 1) => $this->record($input)])->all();
+                $mappedCosts = [];
+                foreach ($fields as $key => &$field) {
+                    $mapping = $inputs->get("alt.{$alternative->code}.$key")->ledger_source;
+                    if (!$mapping) continue;
+                    if ($alternative->zero_baseline) {
+                        throw ValidationException::withMessages(['period_id'=>'Una referencia de impacto cero no puede incorporar costos del mayor.']);
+                    }
+                    $account = $mapping['account_id'];
+                    if (in_array($account,$mappedCosts,true) && $key !== 'annual_base_cost') {
+                        throw ValidationException::withMessages(['period_id'=>'Una cuenta de gasto se repite entre costos recurrentes de la misma alternativa.']);
+                    }
+                    if ($key !== 'annual_base_cost') $mappedCosts[] = $account;
+                    $lines = $costLines->get($account,collect());
+                    $field['ledger'] = $this->ledgerTrace($period,$mapping,$lines);
+                    $field['ledger']['sources'] = $lines->pluck('evidence_id')->unique()->map(fn ($id) => $ledgerEvidence->get($id))
+                        ->filter()->map(fn ($file) => $this->attachment($file))->values()->all();
+                    $field['ledger']['captured_value'] = $field['value'];
+                    $field['value'] = $field['ledger']['value'];
+                    $field['supported'] = $field['ledger']['value'] !== null && $inputs->get("alt.{$alternative->code}.$key")->supported(derived:true);
+                }
+                unset($field);
                 $checks = $alternative->checks->keyBy('criterion')->map(fn ($check) => [
                     'state' => $check->state, 'evidence' => $check->evidence ? $this->attachment($check->evidence) : null, 'note' => $check->note,
                     'date' => $check->checked_on?->toDateString(), 'reviewer' => $check->user_id,
@@ -132,6 +168,17 @@ class GuardarCorrida
         $case->audit($actor, 'corrida.calculada', $run, ['huella' => $fingerprint, 'motor' => FlujoIncremental::VERSION]);
 
         return $run;
+    }
+
+    private function ledgerTrace(?Period $period, array $mapping, \Illuminate\Support\Collection $lines): array
+    {
+        $net = $lines->reduce(fn ($sum,$line) => bcadd($sum,(string)$line->amount,2),'0.00');
+        return [
+            'period_id'=>$period?->id,'period_revision'=>$period?->revision,'account_id'=>$mapping['account_id'],
+            'account_code'=>$lines->first()?->code,'factor'=>$mapping['factor'],'net'=>$net,
+            'value'=>$lines->isNotEmpty() && bccomp($net,'0',2)>=0 ? (float)bcmul($net,$mapping['factor'],8) : null,
+            'lines'=>$lines->map(fn ($line)=>(array)$line)->all(),
+        ];
     }
 
     private function record(Input $input): array

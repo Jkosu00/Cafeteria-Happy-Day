@@ -17,7 +17,16 @@ final class SolicitudesDevolucion
             $line = DB::table('pos_sale_lines')->where('sale_id',$sale)->find($data['line']);
             abort_unless($line, 404);
             $requests = DB::table('pos_refund_requests')->where('case_id',$case->id);
-            if ((clone $requests)->where('request_key',$data['key'])->where('sale_line_id',$line->id)->exists()) {
+            $prior = (clone $requests)->where('request_key', $data['key'])->first();
+            if ($prior) {
+                if ($prior->user_id !== $actor || $prior->sale_line_id !== $line->id
+                    || bccomp((string) $prior->quantity, (string) $data['quantity'], 4) !== 0
+                    || $prior->method !== $data['method'] || $prior->disposition !== $data['disposition']
+                    || $prior->reason !== $data['reason']) {
+                    throw ValidationException::withMessages([
+                        'key' => 'La clave ya corresponde a otra solicitud de devolución. Consulta la solicitud registrada.',
+                    ]);
+                }
                 return;
             }
             $returned = DB::table('pos_returns')->where('sale_line_id',$line->id)->sum('quantity');
@@ -40,6 +49,11 @@ final class SolicitudesDevolucion
             abort_unless($request, 404);
             abort_if($request->user_id === $actor, 403, 'Otra persona debe revisar la solicitud.');
             if ($request->status !== 'pending') {
+                if ($request->status !== $data['decision'] || $request->decision_note !== $data['reason']) {
+                    throw ValidationException::withMessages([
+                        'decision' => 'La solicitud ya fue revisada. Consulta la decisión guardada.',
+                    ]);
+                }
                 return;
             }
             if ($data['decision'] === 'approved') {

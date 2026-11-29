@@ -24,7 +24,13 @@ Route::middleware(['auth', \App\Http\Middleware\ActiveBusinessUser::class])->gro
     Route::get('/inicio', [CasoController::class, 'index'])->name('home');
     Route::prefix('casos/{case}')->middleware('can:view,case')->group(function () {
         Route::get('/', [CasoController::class, 'show'])->name('cases.show');
+        Route::get('/gerencia',[\App\Http\Controllers\GerenciaController::class,'index'])->middleware('can:stockValue,case')->name('management.index');
         Route::get('/conciliaciones', [OperacionController::class, 'overview'])->middleware('can:account,case')->name('accounting.home');
+        Route::controller(\App\Http\Controllers\PedidoClienteController::class)->prefix('pedidos-clientes')->group(function () {
+            Route::get('/', 'index')->name('orders.index');
+            Route::post('/', 'store')->name('orders.store');
+            Route::post('/{order}', 'change')->name('orders.change');
+        });
         Route::prefix('mostrador')->group(function () {
             Route::get('/',[MostradorController::class,'index'])->name('pos.index');
             Route::post('/turnos',[MostradorController::class,'open'])->name('pos.open');
@@ -52,6 +58,9 @@ Route::middleware(['auth', \App\Http\Middleware\ActiveBusinessUser::class])->gro
         });
         Route::prefix('inventario')->group(function () {
             Route::get('/',[AbastecimientoController::class,'index'])->name('stock.index');
+            Route::get('/consignaciones',[AbastecimientoController::class,'consignments'])->name('stock.consignments');
+            Route::post('/consignaciones/partidas/{lot}',[AbastecimientoController::class,'terms'])->name('stock.terms');
+            Route::post('/consignaciones/proveedores/{supplier}',[AbastecimientoController::class,'settle'])->name('stock.settle');
             Route::get('/historial/{kind}',[AbastecimientoController::class,'history'])->whereIn('kind',['pedidos','partidas','tandas'])->name('stock.history');
             Route::post('/pedidos',[AbastecimientoController::class,'createOrder'])->name('stock.create');
             Route::get('/pedidos/{order}',[AbastecimientoController::class,'order'])->name('stock.order');

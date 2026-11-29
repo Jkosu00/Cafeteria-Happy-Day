@@ -17,7 +17,7 @@ class CobrarRequest extends FormRequest
             'shift'=>'required|integer|min:1','key'=>'required|uuid','takeaway'=>'sometimes|boolean',
             'lines'=>'required|array|min:1|max:50','lines.*.item'=>'required|integer|min:1|distinct',
             'lines.*.version'=>'required|integer|min:1','lines.*.quantity'=>'required|decimal:0,4|gt:0|max:10000',
-            'lines.*.discount'=>'nullable|decimal:0,2|min:0|max:100000','lines.*.lot'=>'nullable|integer|min:1',
+            'lines.*.consigned'=>'nullable|boolean','lines.*.discount'=>'nullable|decimal:0,2|min:0|max:100000','lines.*.lot'=>'nullable|integer|min:1',
             'payments'=>'required|array|min:1|max:4','payments.*.method'=>'required|in:cash,card,transfer,credit|distinct',
             'payments.*.applied'=>'required|decimal:0,2|min:0|max:1000000','payments.*.received'=>'nullable|decimal:0,2|min:0|max:1000000',
             'customer'=>'nullable|string|max:150','due_on'=>'nullable|date_format:Y-m-d',

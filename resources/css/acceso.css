@@ -1,0 +1,65 @@
+.login .login-form {
+    padding-top: 76px;
+}
+
+.login .login-field {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.login .login-password {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.login .login-password input {
+    min-width: 0;
+}
+
+.login .login-password button[hidden] {
+    display: none;
+}
+
+.login-field-error {
+    color: var(--red);
+    font-size: .875rem;
+}
+
+:root[data-theme="dark"] .login-field-error {
+    color: #ffb4bc;
+}
+
+.login [aria-invalid="true"] {
+    border-color: currentColor;
+}
+
+.instance-label {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--ink);
+    font-size: .75rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.top-left:has(.instance-label) {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+@media (max-width: 610px) {
+    .login .login-form {
+        padding-top: 65px;
+    }
+
+    .login .login-photo h2 {
+        font-size: clamp(2rem, 10vw, 3.2rem);
+    }
+}

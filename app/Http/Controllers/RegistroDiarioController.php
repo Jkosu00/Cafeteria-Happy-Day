@@ -26,7 +26,7 @@ class RegistroDiarioController extends Controller
         $documents=$collection ? $daily->openDocuments($case)->whereIn('kind',$kind==='pay' ? ['purchase','expense'] : ['sale'])
             ->orderBy('due_on')->get()->filter(fn($item)=>$item->posted() && bccomp($item->balance(),'0',2)>0) : collect();
         $selected=$documents->firstWhere('id',$request->integer('documento') ?: $copy?->original_id);
-        $files=$case->evidence()->latest()->limit(150)->get();
+        $files=$case->evidence()->visibleTo(request()->user(), $case)->latest()->limit(150)->get();
         $key=(string)Str::uuid();
         $open=$case->periods()->where('status','open')->exists();
 
@@ -45,7 +45,7 @@ class RegistroDiarioController extends Controller
             'due_on'=>'required_if:payment_mode,credit|nullable|date_format:Y-m-d|after_or_equal:date',
             'original_id'=>['required_if:kind,pay,collect','nullable','integer',Rule::exists('daily_operations','id')->where('case_id',$case->id)],
             'submission_key'=>'required|uuid','file'=>'nullable|file|mimes:pdf,jpg,jpeg,png,txt,csv,xlsx|max:10240',
-            'evidence_id'=>['nullable','integer',Rule::exists('evidence','id')->where('case_id',$case->id)],
+            'evidence_id'=>['nullable','integer',Evidence::visibleRule($case, request()->user())],
         ]);
         abort_if(in_array($data['kind'],['pay','collect','loan'],true) && $data['payment_mode']==='credit',422,'Elige efectivo o banco para esta operación.');
         if ($prior=$daily->existing($case,$data['submission_key'])) return redirect()->route('entries.show',[$case,$prior]);

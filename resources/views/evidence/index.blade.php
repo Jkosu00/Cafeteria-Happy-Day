@@ -24,10 +24,11 @@
 @can('support',$case)
 <section class="panel"><h2>Datos que alimentan los cálculos</h2>
 @foreach($inputs as $datum)
+@php($visibleSources = $datum->evidence->whereIn('id', $sources->modelKeys()))
 <details id="dato-{{ $datum->id }}"><summary>{{ $datum->label }} · {{ $datum->value===null ? 'Pendiente' : rtrim(rtrim($datum->value,'0'),'.').' '.$datum->unit }}</summary>
-<p>{{ $datum->dependency }}</p><div class="actions form-section"><x-status :value="$datum->supported() ? 'verified' : $datum->nature"/><span class="meta">Versión {{ $datum->version }} · {{ $datum->evidence->count() }} respaldos</span></div>
+<p>{{ $datum->dependency }}</p><div class="actions form-section"><x-status :value="$datum->supported() ? 'verified' : $datum->nature"/><span class="meta">Versión {{ $datum->version }} · {{ $visibleSources->count() }} respaldos visibles</span></div>
 @if($datum->note)<p class="muted">{{ $datum->note }}</p>@endif
-@foreach($datum->evidence as $source)<p class="meta">Anexo {{ $source->id }} · {{ $source->origin }} · {{ $source->locator }} @can('privateEvidence',$case) · <a href="{{ route('evidence.download',[$case,$source]) }}">Archivo</a>@endcan</p>@endforeach
+@foreach($visibleSources as $source)<p class="meta">Anexo {{ $source->id }} · {{ $source->origin }} · {{ $source->locator }} · <a href="{{ route('evidence.download',[$case,$source]) }}">Archivo</a></p>@endforeach
 @can('support',$case)
 <form method="post" action="{{ route('inputs.update',[$case,$datum]) }}" class="form-stack form-section" data-busy>@csrf @method('PATCH')<input type="hidden" name="version" value="{{ $datum->version }}">
 <div class="form-row"><label>Valor ({{ $datum->unit }})<input type="number" name="value" step="any" value="{{ $datum->value }}"></label>

@@ -41,6 +41,17 @@ class Libro
         return compact('opening', 'rows', 'balance') + $this->totales($current->toArray());
     }
 
+    public function accountActivity(CaseFile $case, array $periods)
+    {
+        return Line::query()->join('entries as e','e.id','=','lines.entry_id')
+            ->join('accounts as a','a.id','=','lines.account_id')->where('lines.case_id',$case->id)
+            ->where('e.status','published')->whereIn('e.period_id',$periods)
+            ->groupBy('e.period_id','a.code','a.group')
+            ->selectRaw("e.period_id, a.code, a.group, SUM((debit-credit)*100) as net,
+                SUM(CASE WHEN e.kind='opening' THEN 0 ELSE (debit-credit)*100 END) as movement")
+            ->toBase()->get()->groupBy('period_id');
+    }
+
     public function worksheet(CaseFile $case, Period $period): array
     {
         $accounts = $case->accounts()->orderBy('code')->get();

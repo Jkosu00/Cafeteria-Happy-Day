@@ -25,13 +25,17 @@
                 @php($groups = [
                     'Operación' => [
                         ['posSell','Mostrador','receipt','pos.index','pos.index,pos.ticket'],
-                        ['kitchenWork','Trabajo de hoy','folder-open','stock.index','stock.index,stock.order,stock.trace,stock.history'],
+                        [auth()->user()->can('posSell',$case) ? 'posSell' : 'kitchenWork','Pedidos de clientes','clock-3','orders.index','orders.*'],
                     ],
-                    'Administración' => [
-                        ['posManage','Resumen del negocio','layout-dashboard','pos.overview','pos.overview'],
-                        ['posManage','Compras e inventario','folder-open','stock.index','stock.index,stock.order,stock.trace,stock.history'],
+                    'Inventario y cocina' => [
+                        ['stockRead','Compras e inventario','folder-open','stock.index','stock.index,stock.order,stock.trace,stock.history,stock.preparation'],
+                        [auth()->user()->can('posSell',$case) ? 'posSell' : 'stockRead','Consignaciones','file-text','stock.consignments','stock.consignments'],
                         ['posManage','Qué comprar','file-text','stock.suggestions','stock.suggestions'],
                         ['posManage','Catálogo y proveedores','folder-open','stock.catalog','stock.catalog'],
+                    ],
+                    'Administración' => [
+                        ['stockValue','Panel gerencial','chart-no-axes-combined','management.index','management.index'],
+                        ['posManage','Resumen del negocio','layout-dashboard','pos.overview','pos.overview'],
                         ['posManage','Configurar cajas','panel-top','pos.settings','pos.settings'],
                         ['manage','Accesos del equipo','building-2','cases.team','cases.team'],
                     ],
@@ -39,7 +43,6 @@
                         ['account','Pendientes de conciliación','layout-dashboard','accounting.home','accounting.home'],
                         ['bookRead','Libros y períodos','book-open','periods.index','periods.*,operations.*,entries.*,imports.*'],
                         ['account','Saldos y proveedores','file-text','daily.balances','daily.balances'],
-                        ['account','Inventario y trazabilidad','folder-open','stock.index','stock.index,stock.order,stock.trace,stock.history'],
                         ['account','Archivo y documentos','files','evidence.index','evidence.*,inputs.*'],
                     ],
                     'Inversión y revisión' => [
@@ -56,7 +59,7 @@
                     @if($allowed->isNotEmpty())
                     <div class="nav-group"><span>{{ mb_strtoupper($group) }}</span>
                     @foreach($allowed as [$ability,$label,$icon,$target,$active])
-                    <a @class(['nav-item','active'=>request()->routeIs(...explode(',',$active))]) href="{{ route($target,$case) }}"><x-icon :name="$icon" />{{ $label }}</a>
+                    <a @if(request()->routeIs(...explode(',',$active))) aria-current="page" @endif @class(['nav-item','active'=>request()->routeIs(...explode(',',$active))]) href="{{ route($target,$case) }}"><x-icon :name="$icon" />{{ $label }}</a>
                     @endforeach
                     </div>
                     @endif
@@ -67,7 +70,11 @@
     </aside>
     <div class="workspace-body">
         <header class="topbar">
-           <div class="top-left"><span class="top-home"><x-icon name="panel-top" /></span><span>Cafetería Happy Day</span></div>
+           <div class="top-left"><span class="top-home"><x-icon name="panel-top" /></span><span>Cafetería Happy Day</span>
+               @if(config('happyday.instance_label'))
+                   <span class="instance-label">{{ config('happyday.instance_label') }}</span>
+               @endif
+           </div>
            <div class="top-actions">
                <x-theme-toggle />
                @isset($case)

@@ -49,7 +49,8 @@
 <label>{{ $label }}<select name="{{ $name }}"><option value="">Por definir</option>@foreach($suppliers->where('active',true) as $provider)<option value="{{ $provider->id }}" @selected($association->firstWhere('preferred',$name==='preferred')?->supplier_id===$provider->id)>{{ $provider->name }}</option>@endforeach</select></label>
 @endforeach
 </div>
-<details @if($composition) open @endif><summary>Componentes de combo</summary>
+<details @if($composition) open @endif><summary>Componentes de receta o combo</summary>
+<p class="meta">Indica lo que consume una unidad al cobrar. Para un producto que ya sale de una tanda, controla la porción terminada sin volver a descontar sus ingredientes.</p>
 @for($i=0;$i<max(3,count($composition));$i++)
 <div class="form-row"><label>Artículo<select name="component[{{ $i }}][item]"><option value="">Selecciona</option>@foreach($items->whereNull('components')->where('id','!=',$item?->id) as $part)<option value="{{ $part->id }}" @selected(($composition[$i]['item'] ?? null)===$part->id)>{{ $part->name }} · {{ $part->unit }}</option>@endforeach</select></label>
 <label>Cantidad<input name="component[{{ $i }}][quantity]" type="number" step=".0001" min=".0001" value="{{ $composition[$i]['quantity'] ?? '' }}"></label></div>

@@ -101,16 +101,28 @@ class Caja
             $date=today()->toDateString();
             abort_unless($shift->business_on===$date,409,'Cierra el turno del día anterior.');
             $amount=Dinero::cents($data['amount']);
+            $ref='CAJ-'.$data['key'];
+            $fingerprint = HuellaSolicitud::calcular($data);
+            $prior = $case->movements()->where('reference', $ref)->first();
+            if ($prior) {
+                $tender = DB::table('pos_tenders as tender')
+                    ->join('entries as entry', 'entry.id', '=', 'tender.entry_id')
+                    ->where('entry.movement_id', $prior->id)
+                    ->where('tender.shift_id', $shift->id)->where('tender.user_id', $actor)
+                    ->first(['tender.request_fingerprint']);
+                abort_unless($tender, 409);
+                HuellaSolicitud::comprobar($tender->request_fingerprint, $fingerprint);
+                return;
+            }
             $credit=$data['kind']==='deposit' ? '3101' : '1101';
             $debit=$data['kind']==='deposit' ? '1101' : ($data['kind']==='bank' ? '1102' : '3102');
             if ($data['kind']!=='deposit' && $this->totals($shift)['cash']<$amount) {
                 throw ValidationException::withMessages(['amount'=>'El retiro supera el efectivo esperado del turno.']);
             }
-            $ref='CAJ-'.$data['key'];
-            if ($case->movements()->where('reference',$ref)->exists()) return;
             $entry=$book->post($case,$actor,$date,$ref,$data['reason'],'other',[$debit=>$amount],[$credit=>$amount],'cash_movement');
             DB::table('pos_tenders')->insert(['shift_id'=>$shift->id,'method'=>'cash','applied'=>$debit==='1101' ? $amount : -$amount,
-                'reason'=>$data['reason'],'entry_id'=>$entry->id,'user_id'=>$actor,'created_at'=>now()]);
+                'reason'=>$data['reason'],'entry_id'=>$entry->id,'user_id'=>$actor,
+                'request_fingerprint'=>$fingerprint,'created_at'=>now()]);
         },3);
     }
 }

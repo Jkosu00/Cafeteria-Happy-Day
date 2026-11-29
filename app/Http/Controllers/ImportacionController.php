@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\CaseFile;
+use App\Models\Evidence;
 use App\Models\ImportBatch;
 use App\Services\Contabilidad\ImportarLibro;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 
 class ImportacionController extends Controller
 {
@@ -16,7 +16,7 @@ class ImportacionController extends Controller
     {
         Gate::authorize('account', $case);
         $period = $case->periods()->findOrFail($period);
-        $files = $case->evidence()->orderBy('title')->get();
+        $files = $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get();
         $imports = ImportBatch::where('case_id', $case->id)->where('period_id', $period->id)->latest('id');
         $recent = (clone $imports)->limit(12)->get();
         $selected = $request->filled('lote') ? $imports->findOrFail($request->integer('lote')) : $recent->first();
@@ -29,7 +29,7 @@ class ImportacionController extends Controller
         Gate::authorize('account', $case);
         $data = $request->validate(['file' => 'required|file|mimes:xlsx,csv,txt|max:5120',
             'sheet' => 'required|in:Movimientos,Diario,Balanza,Evidencias',
-            'evidence_id' => ['nullable', 'integer', Rule::exists('evidence', 'id')->where('case_id', $case->id)]]);
+            'evidence_id' => ['nullable', 'integer', Evidence::visibleRule($case, request()->user())]]);
         $file = $data['file'];
         $hash = hash_file('sha256', $file->getRealPath());
         $sheets = $service->read($file, $data['sheet']);
@@ -76,7 +76,7 @@ class ImportacionController extends Controller
     public function attach(Request $request, CaseFile $case, int $movement)
     {
         Gate::authorize('account', $case);
-        $data = $request->validate(['evidence_id' => ['required', 'integer', Rule::exists('evidence', 'id')->where('case_id', $case->id)]]);
+        $data = $request->validate(['evidence_id' => ['required', 'integer', Evidence::visibleRule($case, request()->user())]]);
         DB::transaction(function () use ($request, $case, $movement, $data) {
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $item = $case->movements()->findOrFail($movement);

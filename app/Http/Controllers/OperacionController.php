@@ -6,6 +6,7 @@ use App\Models\CaseFile;
 use App\Services\Operacion\Dinero;
 use App\Services\Contabilidad\RegistroDiario;
 use App\Services\Operacion\MayorOperativo;
+use App\Services\Operacion\MargenMostrador;
 use App\Services\Operacion\ResumenHistorico;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,23 +22,20 @@ class OperacionController extends Controller
         'bakery'=>'Acuerdo de repostería y consignación', 'tax'=>'Respaldo fiscal externo y política contable',
     ];
 
-    public function overview(Request $request,CaseFile $case, \App\Services\Operacion\Caja $cash, RegistroDiario $daily)
+    public function overview(Request $request,CaseFile $case, \App\Services\Operacion\Caja $cash, RegistroDiario $daily, MargenMostrador $margin)
     {
         Gate::authorize('posInspect',$case);
         $date=$request->validate(['on'=>'nullable|date_format:Y-m-d'])['on'] ?? today()->toDateString();
         $sales=DB::table('pos_sales')->where('case_id',$case->id)->where('business_on',$date);
         $periodOpen=$case->periods()->where('status','open')->whereDate('starts_on','<=',$date)->whereDate('ends_on','>=',$date)->exists();
         $gross=(int)(clone $sales)->sum('total');
-        $returns=(int)DB::table('pos_returns')->where('case_id',$case->id)->whereDate('created_at',$date)->sum('amount');
+        $items=$margin->forDay($case, $date);
+        $returns=(int)$items->sum('refunds');
         $tenders=DB::table('pos_tenders as t')->join('pos_sales as s','s.id','=','t.sale_id')
             ->where('s.case_id',$case->id)->whereDate('t.created_at',$date)->selectRaw('method,sum(applied) as amount')->groupBy('method')->pluck('amount','method');
         $shifts=DB::table('pos_shifts as s')->join('pos_registers as r','r.id','=','s.register_id')->join('users as u','u.id','=','s.user_id')
             ->where('s.case_id',$case->id)->where('business_on',$date)->select('s.*','r.name as drawer','u.name as cashier')->latest('s.id')->get();
         $pending=DB::table('academic_documents')->where('case_id',$case->id)->whereIn('status',['pending','deferred','rejected'])->count();
-        $items=DB::table('pos_sale_lines as l')->joinSub((clone $sales)->select('id'),'s','s.id','=','l.sale_id')
-            ->join('stock_items as i','i.id','=','l.item_id')->selectRaw("i.name,SUM(l.quantity) as sold,SUM(l.total - l.tax) as revenue,SUM(l.cost) as cost,
-                SUM(CASE WHEN COALESCE(l.snapshot->>'cost_state',CASE WHEN l.snapshot->>'policy' IN ('tracked','none') THEN 'covered' ELSE 'partial' END)='covered' THEN 1 ELSE 0 END) AS covered,COUNT(*) AS lines")
-            ->groupBy('i.id','i.name')->get();
         $waste=DB::table('stock_moves as m')->join('stock_items as i','i.id','=','m.item_id')->where('m.case_id',$case->id)
             ->where('m.occurred_on',$date)->whereIn('m.kind',['waste','count_loss'])
             ->selectRaw('m.item_id,i.name,i.unit,m.note,m.loss_stage,-sum(m.quantity) as lost,-sum(m.value) as value')
@@ -116,7 +114,7 @@ class OperacionController extends Controller
     {
         Gate::authorize('account',$case);
         $summaries=DB::table('pos_historical_summaries')->where('case_id',$case->id)->latest('id')->paginate(20);
-        $files=$case->evidence()->orderBy('title')->get(['id','title']);
+        $files=$case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get(['id','title']);
         return view('mostrador.history',compact('case','summaries','files')+['key'=>(string)Str::uuid()]);
     }
 

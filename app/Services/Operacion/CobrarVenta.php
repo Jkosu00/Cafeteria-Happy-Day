@@ -8,15 +8,17 @@ use Illuminate\Validation\ValidationException;
 
 class CobrarVenta
 {
-    public function __construct(private Caja $cash,private Kardex $stock,private MayorOperativo $book,private FacturacionAcademica $academic) {}
+    public function __construct(private Caja $cash,private Kardex $stock,private MayorOperativo $book,private FacturacionAcademica $academic,private DisponibilidadMostrador $availability) {}
 
-    public function execute(CaseFile $case,int $actor,array $data,bool $canDiscount): object
+    public function execute(CaseFile $case,int $actor,array $data,bool $canDiscount, ?array $reservations = null): object
     {
-        $result=DB::transaction(function() use($case,$actor,$data,$canDiscount) {
+        $result=DB::transaction(function() use($case,$actor,$data,$canDiscount,$reservations) {
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
+            $fingerprint=HuellaSolicitud::calcular($data);
             $prior=DB::table('pos_sales')->where('case_id',$case->id)->where('request_key',$data['key'])->first();
             if ($prior) {
                 abort_unless($prior->user_id===$actor,404);
+                HuellaSolicitud::comprobar($prior->request_fingerprint,$fingerprint);
                 return $prior;
             }
             $shift=$this->cash->ownOpen($case,$actor,$data['shift']);
@@ -27,11 +29,17 @@ class CobrarVenta
                 $this->invalid('shift','El día está cubierto por un resumen histórico. Revisa sus ventas con Contabilidad.');
             }
             $reference='V-'.$data['key'];
-            $total=$tax=$cost=0;
+            $total=$tax=$cost=$supplierDue=0;
             $inventory='confirmed';
             $lines=[];
-            foreach ($data['lines'] as $line) {
-                $item=$this->stock->item($case,(int)$line['item']);
+            $catalog = $this->availability->catalog($case);
+            $requested = $data['lines'];
+            $order = array_flip(array_keys($requested));
+            // A selected lot has to be assigned before general FEFO consumption.
+            uasort($requested, fn ($left, $right) => isset($right['lot']) <=> isset($left['lot']));
+            foreach ($requested as $index => $line) {
+                $item = $catalog->get((int) $line['item']);
+                abort_unless($item, 404);
                 if (!$item->active || $item->price===null || $item->tax_kind==='pending') {
                     $this->invalid('lines','Revisa precio, vigencia y tratamiento de '.$item->name.'.');
                 }
@@ -43,32 +51,59 @@ class CobrarVenta
                 if ($discount >= $gross) $this->invalid('lines','Verifica precio, cantidad y descuento de '.$item->name.'.');
                 $charge=$gross-$discount;
                 $lineTax=Dinero::tax($charge,(int)$item->tax_bps);
-                $configured=$item->components ? json_decode($item->components,true,512,JSON_THROW_ON_ERROR) : [['item'=>$item->id,'quantity'=>'1']];
+                $recipe = $this->availability->requirements($item, $catalog);
+                if (!$recipe['valid']) $this->invalid('stock','Revisa los componentes de '.$item->name.'.');
+                $selected = isset($line['lot']) ? (int) $line['lot'] : null;
+                if ($selected !== null && count($recipe['components']) !== 1) {
+                    $this->invalid('stock','Selecciona lotes solo para artículos de un componente.');
+                }
                 $allocations=[];
-                $lineCovered=true;
-                foreach ($configured as $component) {
-                    $part=$this->stock->item($case,(int)$component['item']);
-                    if ($part->policy==='tracked') {
-                        $selected=count($configured)===1 ? ($line['lot'] ?? null) : null;
-                        $allocations=[...$allocations,...$this->stock->take($case,$actor,$part->id,
-                            bcmul($quantity,$component['quantity'],4),$date,'sale',$reference,null,$selected)];
-                    } elseif ($part->policy==='periodic') {
-                        $inventory='periodic';
-                        $lineCovered=false;
+                $lineCovered = !$recipe['periodic'];
+                if (!$lineCovered) $inventory='periodic';
+                $agreement = null;
+                if (!empty($line['consigned'])) {
+                    $lot = $this->stock->lot($case,$selected ?? 0);
+                    if ($lot->ownership !== 'consignment' || $lot->commission_bps === null || !$lot->supplier_id
+                        || $item->components || $item->policy !== 'tracked' || $lot->item_id !== $item->id
+                        || !$this->stock->fitOn($lot,$date)) $this->invalid('stock','Revisa la partida consignada y su acuerdo.');
+                    $this->stock->remove($case,$actor,$lot,$quantity,$date,'sale',$reference);
+                    $commission = Dinero::fraction($charge-$lineTax,(string)$lot->commission_bps,'10000');
+                    $due = $charge-$lineTax-$commission;
+                    $supplierDue += $due;
+                    $agreement = ['lot_id'=>$lot->id,'commission'=>$commission,'due'=>$due,'quantity'=>$quantity];
+                    $allocations[] = ['lot'=>$lot->id,'item'=>$item->id,'location'=>$lot->location_id,'quantity'=>$quantity,
+                        'cost'=>0,'provisional'=>false,'inferred'=>false];
+                }
+                foreach ($agreement ? [] : $recipe['tracked'] as $component => $factor) {
+                    $needed = $this->availability->consumption($quantity, $factor);
+                    if ($reservations === null) {
+                        $allocations = [...$allocations, ...$this->stock->take($case, $actor, $component,
+                            $needed, $date, 'sale', $reference, null, $selected)];
+                        continue;
                     }
+                    foreach ($reservations[$index][$component] ?? [] as $hold) {
+                        $allocations = [...$allocations, ...$this->stock->take($case, $actor, $component,
+                            $hold->quantity, $date, 'sale', $reference, null, $hold->lot_id)];
+                        $needed = bcsub($needed, $hold->quantity, 4);
+                    }
+                    if (bccomp($needed, '0', 4) !== 0) $this->invalid('stock','La reserva difiere de la receta vigente.');
+
                 }
                 $lineCovered=$lineCovered && !collect($allocations)->contains('provisional',true);
                 $lineCost=array_sum(array_column($allocations,'cost'));
                 $total+=$charge;
                 $tax+=$lineTax;
                 $cost+=$lineCost;
-                $lines[]=['item_id'=>$item->id,'quantity'=>$quantity,'price'=>$item->price,'discount'=>$discount,
+                $lines[$order[$index]]=['item_id'=>$item->id,'quantity'=>$quantity,'price'=>$item->price,'discount'=>$discount,
                     'tax'=>$lineTax,'total'=>$charge,'cost'=>$lineCost,'snapshot'=>[
+                        'consignment'=>$agreement,
                         'name'=>$item->name,'sku'=>$item->sku,'unit'=>$item->unit,'version'=>$item->version,'policy'=>$item->policy,
-                        'tax_kind'=>$item->tax_kind,'tax_bps'=>$item->tax_bps,'components'=>$configured,'allocations'=>$allocations,
+                        'tax_kind'=>$item->tax_kind,'tax_bps'=>$item->tax_bps,'components'=>$recipe['components'],'allocations'=>$allocations,
                         'cost_state'=>$lineCovered ? 'covered' : 'partial',
                     ]];
             }
+            ksort($lines);
+            $lines = array_values($lines);
             $payments=[];
             $debits=[];
             $credit=null;
@@ -89,17 +124,19 @@ class CobrarVenta
             }
             if (array_sum($debits)!==$total) $this->invalid('payments','Distribuye el total exacto entre los medios de pago.');
             $sale=DB::table('pos_sales')->insertGetId(['case_id'=>$case->id,'shift_id'=>$shift->id,'user_id'=>$actor,
-                'request_key'=>$data['key'],'reference'=>$reference,'business_on'=>$date,'subtotal'=>$total-$tax,'tax'=>$tax,
+                'request_key'=>$data['key'],'request_fingerprint'=>$fingerprint,'reference'=>$reference,'business_on'=>$date,'subtotal'=>$total-$tax,'tax'=>$tax,
                 'total'=>$total,'cost'=>$cost,'payment_state'=>$credit ? 'credit' : 'paid','inventory_state'=>$inventory,
                 'takeaway'=>(bool)($data['takeaway'] ?? false),'created_at'=>now(),'updated_at'=>now(),
             ]);
             foreach ($lines as $line) {
+                $agreement = $line['snapshot']['consignment'];
                 $line['snapshot']=json_encode($line['snapshot'],JSON_THROW_ON_ERROR);
-                DB::table('pos_sale_lines')->insert($line+['sale_id'=>$sale]);
+                $lineId = DB::table('pos_sale_lines')->insertGetId($line+['sale_id'=>$sale]);
+                if ($agreement) DB::table('consignment_activity')->insert($agreement+['sale_line_id'=>$lineId]);
             }
             $debits['5101']=$cost;
             $entry=$this->book->post($case,$actor,$date,$reference,'Venta de mostrador','sale',
-                $debits,['4101'=>$total-$tax,'2103'=>$tax,'1104'=>$cost],'sale',$credit);
+                $debits,['4101'=>$total-$tax-$supplierDue,'2105'=>$supplierDue,'2103'=>$tax,'1104'=>$cost],'sale',$credit);
             DB::table('pos_sales')->where('id',$sale)->update(['entry_id'=>$entry->id]);
             foreach ($payments as $payment) DB::table('pos_tenders')->insert($payment+[
                 'shift_id'=>$shift->id,'sale_id'=>$sale,'user_id'=>$actor,'entry_id'=>$entry->id,'created_at'=>now(),

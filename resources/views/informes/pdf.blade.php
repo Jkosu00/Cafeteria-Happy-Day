@@ -59,7 +59,7 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 @if($cost=$result['cost'] ?? null)<p>CAUE USD {{ $money($cost['caue']) }} · Ahorro mensual para cubrir costos USD {{ $money($cost['monthly_threshold']) }}.</p>@endif
 @if(($profile=$alternative['savings'] ?? null) && $profile['method']!=='unknown')
 <p>{{ $profile['origin'] }} · {{ $profile['period'] }} · {{ $profile['formula'] ?? 'Ahorro mensual anualizado' }}.
-@if($profile['evidence'] ?? null) Anexo {{ $profile['evidence']['id'] }}. @endif</p>
+@if(isset($visibleEvidence[$profile['evidence']['id'] ?? 0])) Anexo {{ $profile['evidence']['id'] }}. @endif</p>
 @endif
 @if($retirement=$result['terminal'] ?? null)<p>Salida neta USD {{ $money($retirement['net']) }} · Valor fiscal USD {{ $money($retirement['book']) }} · Impuesto terminal USD {{ $money($retirement['tax']) }}. @if($retirement['academic']) Hipótesis académica. @endif</p>@endif
 @if($result['missing'])<p>Datos pendientes: {{ implode(' · ',array_column($result['missing'],'label')) }}.</p>@endif
@@ -74,15 +74,26 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 </tbody></table>
 @endif
 @endforeach
+@can('bookRead',$case)
+<h3>Conciliación de costos con el mayor</h3>
+@foreach($data['source']['alternatives'] as $code=>$alt)
+@foreach($alt['fields'] as $datum)
+@continue(!isset($datum['ledger']))
+@php $trace=$datum['ledger']; @endphp
+<p>{{ $optionName($code) }} · {{ $datum['label'] }} · Cuenta {{ $trace['account_code'] ?? 'sin movimientos' }} · revisión {{ $trace['period_revision'] ?? 'pendiente' }} · USD {{ $trace['net'] }} × {{ $trace['factor'] }} = {{ $trace['value'] ?? 'pendiente' }}.</p>
+<p>@foreach($trace['lines'] as $line) Asiento #{{ $line['entry_id'] }} / línea #{{ $line['line_id'] }}@if(isset($visibleEvidence[$line['evidence_id']])) / Anexo {{ $line['evidence_id'] }}@endif · @endforeach</p>
+@endforeach
+@endforeach
+@endcan
 <div class="break"></div><h2>4. Contraste y recomendación</h2>
 <p class="band">{{ $data['comparison']['state'] }}. @if($data['comparison']['winner']) Alternativa {{ $optionName($data['comparison']['winner']) }}. @endif</p>
 @foreach($data['comparison']['deltas'] as $delta)<p>{{ $optionName($delta['target']) }} frente a {{ $optionName($delta['base']) }} · {{ ($data['comparison']['criterion'] ?? '')==='cost' ? 'Diferencia anual de costo' : 'ΔVPN' }} USD {{ $money($delta['difference']) }} · Ahorro mensual para igualar USD {{ $money($delta['monthly'] ?? null) }}.</p>@endforeach
 @if($data['controls'])
-<table><thead><tr><th>Opción e indicador</th><th class="num">Memoria</th><th class="num">Diferencia</th><th>Estado</th></tr></thead><tbody>
-@foreach($data['controls'] as $control)<tr><th>{{ $optionName($control['alternative']) }} · {{ strtoupper($control['indicator']) }}<br>Anexo {{ $control['annex'] }}</th><td class="num">{{ $control['manual'] }}</td><td class="num">{{ number_format($control['difference'],5) }}</td><td>{{ $control['within'] ? 'Dentro de tolerancia' : 'Revisión pendiente' }}</td></tr>@endforeach
+<table><thead><tr><th>Opción e indicador</th><th class="num">Aplicación</th><th class="num">Memoria</th><th class="num">Diferencia</th><th>Estado</th></tr></thead><tbody>
+@foreach($data['controls'] as $control)<tr><th>{{ $optionName($control['alternative']) }} · {{ $control['label'] ?? strtoupper($control['indicator']) }}@if(isset($visibleEvidence[$control['annex']]))<br>Anexo {{ $control['annex'] }}@endif</th><td class="num">{{ $control['application'] ?? '—' }}</td><td class="num">{{ $control['manual'] ?? '—' }}</td><td class="num">{{ $control['difference']===null ? 'Indeterminado' : number_format($control['difference'],5) }}</td><td>{{ $control['within'] ? 'Dentro de tolerancia' : 'Revisión pendiente' }}</td></tr>@endforeach
 </tbody></table>
 @foreach($data['controls'] as $control)
-<p><strong>{{ $optionName($control['alternative']) }} · {{ strtoupper($control['indicator']) }} · Anexo {{ $control['annex'] }}</strong><br>{{ $control['procedure'] }}</p>
+<p><strong>{{ $optionName($control['alternative']) }} · {{ $control['label'] ?? strtoupper($control['indicator']) }}@if(isset($visibleEvidence[$control['annex']])) · Anexo {{ $control['annex'] }}@endif</strong><br>{{ $control['procedure'] }}</p>
 @endforeach
 @else<p>Memorias independientes pendientes.</p>@endif
 @if($data['blockers'])<h3>Condiciones asociadas al expediente</h3><ul>@foreach($data['blockers'] as $item)<li>{{ $item }}</li>@endforeach</ul>@endif
@@ -91,19 +102,22 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 @foreach($data['replacements'] as $analysis)
 <p><strong>{{ $analysis['title'] }}</strong> · Edad económica {{ $analysis['results']['best'] }} años
 @foreach($analysis['results']['years'] as $age=>$cost) · {{ $age }} años, CAUE USD {{ $money($cost) }} @endforeach
-@if($analysis['evidence_id']) · Anexo {{ $analysis['evidence_id'] }} @endif.</p>
+@if(isset($visibleEvidence[$analysis['evidence_id']])) · Anexo {{ $analysis['evidence_id'] }} @endif.</p>
 @endforeach
 @endif
 <h2>5. Manual breve e índice de anexos</h2>
 <ol><li>En Contabilidad, abre un mes, adjunta los respaldos, publica asientos y revisa la cuenta T.</li><li>En Costos del periodo, registra consumo, conversión y producción terminada, o ingresa un costo unitario respaldado.</li><li>En Inversiones, registra los costos y el método de ahorro. Guarda el escenario y revisa los flujos y sus fuentes.</li><li>En Informes, adjunta la memoria externa y registra los resultados desde una cuenta revisora.</li></ol>
 <table><thead><tr><th>Anexo</th><th>Documento</th><th>Origen y localizador</th></tr></thead><tbody>
-@forelse($data['annexes'] as $file)<tr><th>{{ $file['id'] }}</th><td>{{ $file['title'] }}</td><td>{{ $file['origin'] }} · {{ $file['locator'] }}</td></tr>@empty<tr><td colspan="3">Anexos pendientes.</td></tr>@endforelse
+@forelse(array_filter($data['annexes'],fn ($file) => isset($visibleEvidence[$file['id']])) as $file)<tr><th>{{ $file['id'] }}</th><td>{{ $file['title'] }}</td><td>{{ $file['origin'] }} · {{ $file['locator'] }}</td></tr>@empty<tr><td colspan="3">Anexos pendientes.</td></tr>@endforelse
 </tbody></table>
 <h3>Correspondencia entre cifras y anexos</h3>
 <table><thead><tr><th>Ámbito</th><th>Anexos</th><th>Datos respaldados</th></tr></thead><tbody>
 @foreach(['Datos generales'=>$source['general'],...array_map(fn($option)=>$option['fields'],$source['alternatives'])] as $code=>$fields)
 @php
-$groups=collect($fields)->filter(fn($input)=>!empty($input['sources']))
+$groups=collect($fields)->map(function ($input) use ($visibleEvidence) {
+    $input['sources'] = array_filter($input['sources'] ?? [], fn ($file) => isset($visibleEvidence[$file['id']]));
+    return $input;
+})->filter(fn($input)=>!empty($input['sources']))
     ->groupBy(fn($input)=>collect($input['sources'])->pluck('id')->sort()->implode(', '));
 @endphp
 @foreach($groups as $documentSet=>$records)

@@ -35,6 +35,8 @@ class Alternative extends Model
         return ['service' => 'Control de todas las etapas', 'capacity' => 'Capacidad útil bajo carga', 'power' => 'Espacio y alimentación eléctrica', 'people' => 'Responsable y tiempo por turno', 'cash' => 'Presupuesto y caja disponibles'];
     }
 
+    public const LEDGER_COSTS = ['maintenance','supplies','work','annual_base_cost'];
+
     public static function fields(): array
     {
         return [

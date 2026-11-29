@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CaseFile;
+use App\Models\Evidence;
 use App\Models\InvestmentDecision;
 use App\Services\Inversion\OpcionesInversion;
 use Illuminate\Http\Request;
@@ -94,7 +95,7 @@ class DecisionController extends Controller
             'avoidable_price'=>'nullable|required_if:method,quantity|decimal:0,4|min:0|max:999999999',
             'period'=>'nullable|required_unless:method,unknown|date_format:Y-m','origin'=>'nullable|required_unless:method,unknown|string|max:180',
             'nature'=>'nullable|required_unless:method,unknown|in:estimated,documented',
-            'evidence_id'=>['nullable','required_if:nature,documented','integer',Rule::exists('evidence','id')->where('case_id',$case->id)],
+            'evidence_id'=>['nullable','required_if:nature,documented','integer',Evidence::visibleRule($case, request()->user())],
         ]);
         $allowed=match($data['method']){
             'monthly'=>['method','monthly','period','origin','nature','evidence_id'],
