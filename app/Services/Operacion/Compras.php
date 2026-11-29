@@ -39,6 +39,10 @@ class Compras
         DB::transaction(function() use($case,$actor,$id){
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $order=$this->find($case,$id);
+            if ($order->status!=='draft' && $order->approved_by!==null && (int)$order->approved_by===$actor
+                && in_array($order->status,['approved','partial','received'],true)) {
+                return;
+            }
             abort_unless($order->status==='draft',409,'El pedido ya se resolvió.');
             DB::table('stock_orders')->where('id',$id)->update(['status'=>'approved','approved_by'=>$actor,'updated_at'=>now()]);
         },3);
@@ -119,7 +123,23 @@ class Compras
             $receipt=DB::table('stock_receipts')->where('case_id',$case->id)->find($receiptId);
             abort_unless($receipt,404);
             $order=$this->find($case,$receipt->order_id);
-            $supplier=$this->supplier($case,$order->supplier_id);
+            $supplier=$this->supplier($case,$order->supplier_id,false);
+            $fingerprint=HuellaSolicitud::calcular([
+                'folio'=>$data['folio'],'total'=>Dinero::cents($data['total']),'on'=>$data['on'],
+                'due_on'=>$data['due_on'],'evidence'=>isset($data['evidence']) ? (int)$data['evidence'] : null,
+            ]);
+            $existing=DB::table('stock_invoices')->where('case_id',$case->id)->where('receipt_id',$receiptId)->first();
+            if ($existing) {
+                $sameFields=$existing->folio===$data['folio'] && (int)$existing->total===Dinero::cents($data['total'])
+                    && (string)$existing->due_on===(string)$data['due_on']
+                    && ($existing->evidence_id===null ? null : (int)$existing->evidence_id)===(isset($data['evidence']) ? (int)$data['evidence'] : null);
+                if ($existing->request_fingerprint!==null) {
+                    HuellaSolicitud::comprobar($existing->request_fingerprint,$fingerprint,'folio');
+                } elseif (!$sameFields) {
+                    throw ValidationException::withMessages(['folio'=>'Esta recepción ya tiene una factura con otros datos. Consulta el registro anterior.']);
+                }
+                return;
+            }
             if (DB::table('stock_invoices')->where('case_id',$case->id)->where(
                 fn($q)=>$q->where('receipt_id',$receiptId)->orWhere(fn($other)=>$other->where('supplier_id',$supplier->id)->where('folio',$data['folio']))
             )->exists()) {
@@ -138,7 +158,8 @@ class Compras
             $entry=$this->book->post($case,$actor,$data['on'],'FAC-REC-'.$receiptId,'Factura de '.$supplier->name,'purchase',
                 ['2105'=>$total],['2101'=>$total],'invoice',['party'=>$supplier->name,'due_on'=>$data['due_on'],'amount'=>$total],$evidence);
             DB::table('stock_invoices')->insert(['case_id'=>$case->id,'supplier_id'=>$supplier->id,'receipt_id'=>$receiptId,
-                'entry_id'=>$entry->id,'folio'=>$data['folio'],'evidence_id'=>$evidence,'total'=>$total,'due_on'=>$data['due_on'],'created_at'=>now()]);
+                'entry_id'=>$entry->id,'folio'=>$data['folio'],'evidence_id'=>$evidence,'total'=>$total,'due_on'=>$data['due_on'],
+                'request_fingerprint'=>$fingerprint,'created_at'=>now()]);
         },3);
     }
 
@@ -149,7 +170,22 @@ class Compras
             $lot=$this->stock->lot($case,$lotId);
             abort_unless($lot->receipt_id,409,'Selecciona una partida recibida de un proveedor.');
             $reference='DEV-P-'.$data['key'];
-            if (DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)->exists()) return;
+            $fingerprint=HuellaSolicitud::calcular($data);
+            $prior=DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)->where('kind','supplier_return')->first();
+            if ($prior) {
+                if ((int)$prior->lot_id!==$lotId) {
+                    throw ValidationException::withMessages(['key'=>'La clave ya corresponde a otra devolución a proveedor.']);
+                }
+                if ($prior->request_fingerprint!==null) {
+                    HuellaSolicitud::comprobar($prior->request_fingerprint,$fingerprint);
+                } elseif (bccomp(ltrim((string)$prior->quantity,'-'),(string)$data['quantity'],4)!==0) {
+                    throw ValidationException::withMessages(['key'=>'Esta devolución ya se registró con otra cantidad.']);
+                }
+                return;
+            }
+            if (DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)->exists()) {
+                throw ValidationException::withMessages(['key'=>'La clave ya corresponde a otro movimiento de inventario.']);
+            }
             $invoice=DB::table('stock_invoices')->where('receipt_id',$lot->receipt_id)->first();
             abort_if($data['on']<$lot->received_on,422,'La devolución debe ser posterior a la recepción.');
             $evidence=isset($data['evidence']) ? $case->evidence()->visibleTo(User::findOrFail($actor), $case)->findOrFail($data['evidence'])->id : null;
@@ -157,6 +193,8 @@ class Compras
                 throw ValidationException::withMessages(['evidence'=>'Vincula el respaldo externo de la devolución facturada.']);
             }
             $cost=$this->stock->remove($case,$actor,$lot,$data['quantity'],$data['on'],'supplier_return',$reference,$data['reason']);
+            DB::table('stock_moves')->where('case_id',$case->id)->where('reference',$reference)
+                ->where('lot_id',$lotId)->where('kind','supplier_return')->update(['request_fingerprint'=>$fingerprint]);
             if (!$cost) return;
             if (!$invoice) {
                 $this->book->post($case,$actor,$data['on'],$reference,'Devolución a proveedor','other',
@@ -208,9 +246,9 @@ class Compras
         return $order;
     }
 
-    private function supplier(CaseFile $case,int $id): object
+    private function supplier(CaseFile $case,int $id,bool $mustBeActive=true): object
     {
-        $supplier=DB::table('stock_suppliers')->where('case_id',$case->id)->where('active',true)->find($id);
+        $supplier=DB::table('stock_suppliers')->where('case_id',$case->id)->when($mustBeActive,fn($q)=>$q->where('active',true))->find($id);
         abort_unless($supplier,404);
         return $supplier;
     }

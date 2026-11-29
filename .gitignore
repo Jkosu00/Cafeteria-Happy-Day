@@ -28,3 +28,6 @@ Thumbs.db
 
 /.runtime/
 /docs/plan/fuentes/*.pdf
+
+# Accesos iniciales generados por la instalacion (no versionar)
+inicio.json
