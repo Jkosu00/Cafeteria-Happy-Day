@@ -3,6 +3,23 @@ import './jornada';
 if (document.querySelector('[data-pos]')) import('./mostrador');
 import 'bootstrap/js/dist/collapse';
 
+document.querySelector('[data-error-summary]')?.focus();
+
+const passwordToggle = document.querySelector('[data-toggle-password]');
+if (passwordToggle) {
+    const password = document.getElementById(passwordToggle.getAttribute('aria-controls'));
+    const updatePasswordVisibility = visible => {
+        password.type = visible ? 'text' : 'password';
+        passwordToggle.textContent = visible ? 'Ocultar' : 'Mostrar';
+        passwordToggle.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    };
+    updatePasswordVisibility(false);
+    passwordToggle.hidden = false;
+    passwordToggle.addEventListener('click', () => updatePasswordVisibility(password.type === 'password'));
+    password.form.addEventListener('submit', () => updatePasswordVisibility(false));
+    window.addEventListener('pageshow', () => updatePasswordVisibility(false));
+}
+
 
 const lineEditor = document.querySelector('[data-line-editor]');
 if (lineEditor) {
@@ -38,14 +55,38 @@ if (lineEditor) {
     update();
 }
 
-for (const form of document.querySelectorAll('[data-busy]')) {
-    form.addEventListener('submit', event => {
-        const button = event.submitter;
-        if (!button) return;
-        button.disabled = true;
+// Handle the bubbling event after form-specific checks. Keep named submitters in the payload.
+const sending = new Map();
+document.addEventListener('submit', event => {
+    const form = event.target;
+    if (form.method.toLowerCase() !== 'post' || form.target === '_blank' || event.defaultPrevented) return;
+    if (sending.has(form) || (form.dataset.confirm && !window.confirm(form.dataset.confirm))) {
+        event.preventDefault();
+        return;
+    }
+    const button = event.submitter;
+    sending.set(form, {button, original:button?.innerHTML});
+    form.setAttribute('aria-busy','true');
+    if (button?.tagName === 'BUTTON') {
+        button.setAttribute('aria-disabled','true');
         button.textContent = button.dataset.busyLabel || 'Guardando…';
-    });
-}
+    }
+});
+window.addEventListener('pageshow', () => {
+    for (const [form,{button,original}] of sending) {
+        form.removeAttribute('aria-busy');
+        if (button?.tagName === 'BUTTON') {
+            button.removeAttribute('aria-disabled');
+            button.innerHTML = original;
+        }
+    }
+    sending.clear();
+});
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const toggle = document.querySelector('.nav-toggle[aria-expanded="true"]');
+    if (toggle) { toggle.click(); toggle.focus(); }
+});
 
 const photo = document.querySelector('[data-gallery]');
 if (photo) {

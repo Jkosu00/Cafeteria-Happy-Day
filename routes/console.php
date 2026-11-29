@@ -40,3 +40,6 @@ Artisan::command('happyday:simular-pendientes', function () {
 })->purpose('Recuperar comprobantes académicos pendientes después de reiniciar');
 
 Schedule::command('happyday:simular-pendientes')->everyMinute()->withoutOverlapping();
+
+Schedule::call(fn () => app(\App\Services\Operacion\PedidosClientes::class)->expire())
+    ->name('vencer-reservas-pedidos')->everyMinute()->withoutOverlapping();

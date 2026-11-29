@@ -9,6 +9,7 @@ use App\Services\Operacion\SolicitudesDevolucion;
 use App\Services\Operacion\CobrarVenta;
 use App\Services\Operacion\CobrarSaldo;
 use App\Services\Operacion\DevolverVenta;
+use App\Services\Operacion\DisponibilidadMostrador;
 use App\Services\Operacion\Dinero;
 use App\Services\Operacion\FacturacionAcademica;
 use App\Services\Operacion\MayorOperativo;
@@ -21,7 +22,7 @@ use Illuminate\Support\Str;
 
 class MostradorController extends Controller
 {
-    public function index(Request $request,CaseFile $case,CobrarSaldo $debt)
+    public function index(Request $request,CaseFile $case,CobrarSaldo $debt,DisponibilidadMostrador $stock)
     {
         Gate::authorize('posSell',$case);
         $actor=$request->user()->id;
@@ -29,16 +30,18 @@ class MostradorController extends Controller
         $registers=DB::table('pos_registers')->where('case_id',$case->id)->where('active',true)->orderBy('name')->get();
         $shifts=DB::table('pos_shifts')->where('case_id',$case->id)->where('user_id',$actor)->latest('id')->limit(8)->get();
         $shift=$shifts->first(fn($item)=>in_array($item->status,['open','review'],true));
-        $items=DB::table('stock_items')->where('case_id',$case->id)->where('active',true)->whereNotNull('price')
-            ->where('tax_kind','!=','pending')->select('id','sku','name','family','unit','price','favorite','version')
-            ->orderByDesc('favorite')->orderBy('name')->get();
+        $catalog = $stock->catalog($case);
+        $items = $catalog->filter(fn ($item) => $item->active && $item->price !== null && $item->tax_kind !== 'pending')
+            ->sortBy([['favorite', 'desc'], ['name', 'asc']]);
+        $availability = $shift?->status === 'open' && $shift->business_on === today()->toDateString()
+            ? $stock->forDisplay($case, $items, $catalog, $shift->business_on) : collect();
         $sales=DB::table('pos_sales')->where('case_id',$case->id)->where('user_id',$actor)->latest('id')->paginate(12);
         $labels=['cash'=>'Efectivo','card'=>'Tarjeta','transfer'=>'Transferencia','credit'=>'Crédito'];
         $openDebts=$shift?->status==='open' ? $debt->documents($case,$actor,$request->user()->can('posManage',$case))
             ->orderBy('due_on')->orderBy('id')->paginate(40, ['*'], 'abonos')->withQueryString() : collect();
         $receivers=DB::table('memberships as m')->join('users as u','u.id','=','m.user_id')->where('m.case_id',$case->id)
             ->where('m.user_id','!=',$actor)->whereNull('u.disabled_at')->where('m.role','cashier')->distinct()->orderBy('u.name')->get(['u.id','u.name']);
-        return view('mostrador.index',compact('case','registers','shifts','shift','items','sales','labels','openDebts','receivers','periodOpen')+['key'=>(string)Str::uuid()]);
+        return view('mostrador.index',compact('case','registers','shifts','shift','items','sales','labels','openDebts','receivers','periodOpen','availability')+['key'=>(string)Str::uuid()]);
     }
 
     public function open(Request $request,CaseFile $case,Caja $cash)

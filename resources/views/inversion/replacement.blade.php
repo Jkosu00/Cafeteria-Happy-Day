@@ -5,7 +5,7 @@
 @foreach($record->results['years'] as $year=>$value)<span>CAUE a {{ $year }} {{ $year===1 ? 'año' : 'años' }} <strong>{{ $currency($value) }}</strong></span>@endforeach
 @if(isset($record->results['keep']))<span>Conservar un año <strong>{{ $currency($record->results['keep']) }}</strong></span>@endif
 </div>
-@if($record->evidence) @can('privateEvidence',$case)<a href="{{ route('evidence.download',[$case,$record->evidence]) }}">Ver respaldo</a>@endcan @endif
+@if($record->evidence)<a href="{{ route('evidence.download',[$case,$record->evidence]) }}">Ver respaldo</a>@endif
 </details>
 @endforeach
 @can('evaluate',$case)

@@ -13,7 +13,7 @@
 </tbody><tfoot><tr><th>Totales</th><th class="num">{{ number_format((float)$totals['debit'],2) }}</th><th class="num">{{ number_format((float)$totals['credit'],2) }}</th></tr></tfoot></table></div>
 <div class="totals"><strong>Diferencia USD {{ $totals['difference'] }}</strong>
 @if(bccomp($totals['difference'],'0',2)!==0)<span class="badge badge-bad"><x-icon name="circle-alert" /> Descuadrado</span>@endif</div>
-@if($entry->movement)<p class="meta">Movimiento {{ $entry->movement->reference }} @if($entry->movement->evidence) · @can('privateEvidence',$case)<a href="{{ route('evidence.download',[$case,$entry->movement->evidence]) }}">Descargar evidencia</a>@else Anexo {{ $entry->movement->evidence->id }} @endcan @endif</p>@endif
+@if($entry->movement)<p class="meta">Movimiento {{ $entry->movement->reference }} @if($entry->movement->evidence && $files->contains('id', $entry->movement->evidence->id)) · <a href="{{ route('evidence.download',[$case,$entry->movement->evidence]) }}">Descargar evidencia</a>@endif</p>@endif
 @if($entry->reverses_id)<p><a href="{{ route('entries.show',[$case,$entry->reverses_id]) }}">Ver asiento original</a></p>@endif
 @if($entry->reversal)<p><a href="{{ route('entries.show',[$case,$entry->reversal]) }}">Ver reversión</a></p>@endif
 @if($entry->movement && $period->status==='open')
@@ -30,7 +30,7 @@
 @endcan
 @if($entry->status==='draft' && $period->status==='open')
 @can('account',$case)
-@if(!$entry->movement?->dailyOperation)<form method="post" action="{{ route('entries.publish',[$case,$entry]) }}" data-busy>@csrf<input type="hidden" name="version" value="{{ $entry->version }}"><button class="btn btn-primary" data-busy-label="Publicando…"><x-icon name="circle-check" /> Publicar asiento</button></form>@endif
+@if(!$entry->movement?->dailyOperation)<form method="post" data-confirm="¿Publicar este asiento en el mayor?" action="{{ route('entries.publish',[$case,$entry]) }}" data-busy>@csrf<input type="hidden" name="version" value="{{ $entry->version }}"><button class="btn btn-primary" data-busy-label="Publicando…"><x-icon name="circle-check" /> Publicar asiento</button></form>@endif
 @if($entry->movement?->evidence_id)<a href="{{ route('entries.edit',[$case,$entry]) }}" class="btn btn-secondary">Editar borrador</a>@endif
 @endcan
 @endif
@@ -42,7 +42,7 @@
 <details><summary>Descartar borrador</summary>
 <form method="post" action="{{ route('entries.discard',[$case,$entry]) }}">@csrf @method('DELETE')<button class="btn btn-danger">Confirmar descarte</button></form></details>
 @elseif($entry->status==='published' && $entry->kind!=='reversal' && !$entry->reversal && $period->status==='open')
-<details><summary>Revertir asiento</summary><form method="post" class="form-row" action="{{ route('entries.reverse',[$case,$entry]) }}" data-busy>@csrf
+<details><summary>Revertir asiento</summary><form method="post" class="form-row" data-confirm="¿Registrar la reversión del asiento publicado?" action="{{ route('entries.reverse',[$case,$entry]) }}" data-busy>@csrf
 <label>Motivo<input name="reason" value="{{ old('reason') }}" minlength="5" maxlength="500" required></label><button class="btn btn-danger">Publicar reversión</button></form></details>
 @endif
 @endcan

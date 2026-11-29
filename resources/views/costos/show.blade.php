@@ -10,11 +10,11 @@
 <div class="metric"><span class="metric-icon sage"><x-icon name="list-checks" /></span><div><p>Cobertura de controles</p><strong>{{ $stats['coverage']===null ? 'Sin base' : number_format(100*$stats['coverage'],0).' %' }}</strong><small>{{ $stats['lossRate']===null ? 'Tasa de merma sin base' : 'Merma '.number_format(100*$stats['lossRate'],2).' %' }}</small></div></div>
 </div>
 <section class="panel"><h2>Composición del costo</h2>
-@if($batch->evidence)@can('privateEvidence',$case)<p class="meta">Base del lote · <a href="{{ route('evidence.download',[$case,$batch->evidence]) }}">Anexo {{ $batch->evidence->id }}</a></p>@endcan @endif
+@if($batch->evidence)<p class="meta">Base del lote · <a href="{{ route('evidence.download',[$case,$batch->evidence]) }}">Anexo {{ $batch->evidence->id }}</a></p>@endif
 @if($batch->note)<p class="muted">{{ $batch->note }}</p>@endif
 <div class="table-wrap"><table><thead><tr><th>Rubro</th><th>Consumo</th><th class="num">Costo unitario USD</th><th class="num">Total USD</th><th>Soporte</th></tr></thead><tbody>
 @forelse($batch->lines as $line)
-<tr><th>{{ $line->concept }}<br><small class="muted">{{ \App\Models\BatchLine::categories()[$line->category] }} · {{ $line->fixed ? 'Fijo' : 'Variable' }} · {{ $line->avoidable ? 'Evitable' : 'No evitable' }}</small></th><td>{{ $line->quantity+0 }} {{ $line->unit }}</td><td class="num">{{ number_format((float)$line->unit_cost,4) }}</td><td class="num">{{ number_format($line->quantity*$line->unit_cost,2) }}</td><td>@if($line->evidence) @can('privateEvidence',$case)<a href="{{ route('evidence.download',[$case,$line->evidence]) }}">Anexo {{ $line->evidence->id }}</a>@else Anexo {{ $line->evidence->id }} @endcan @else Pendiente @endif</td></tr>
+<tr><th>{{ $line->concept }}<br><small class="muted">{{ \App\Models\BatchLine::categories()[$line->category] }} · {{ $line->fixed ? 'Fijo' : 'Variable' }} · {{ $line->avoidable ? 'Evitable' : 'No evitable' }}</small></th><td>{{ $line->quantity+0 }} {{ $line->unit }}</td><td class="num">{{ number_format((float)$line->unit_cost,4) }}</td><td class="num">{{ number_format($line->quantity*$line->unit_cost,2) }}</td><td>@if($line->evidence)<a href="{{ route('evidence.download',[$case,$line->evidence]) }}">Anexo {{ $line->evidence->id }}</a>@else — @endif</td></tr>
 @empty<tr><td colspan="5">Agrega los consumos para calcular el costo.</td></tr>@endforelse
 </tbody></table></div>
 <div class="totals"><span>Sin empaque <strong>{{ $money($stats['withoutPackage']) }}</strong></span><span>Para llevar <strong>{{ $stats['packageUnits'] ? $money($stats['withPackage']) : 'Sin empaques' }}</strong></span><span>En proceso <strong>{{ $money($stats['wip']) }}</strong></span><span>Pérdida anormal <strong>{{ $money($stats['abnormalCost']) }}</strong></span></div>
@@ -43,7 +43,7 @@
 @if($event->loss) · {{ $event->loss->kg+0 }} kg: {{ $event->loss->cause }} @endif
 @if($event->note)<br>{{ $event->note }}@endif
 @if(!$stats['events']->contains('id',$event->id))<br><x-status value="Sustituido" />@endif
-@if($event->evidence) @can('privateEvidence',$case) · <a href="{{ route('evidence.download',[$case,$event->evidence]) }}">Anexo {{ $event->evidence->id }}</a>@endcan @endif</td><td>{{ $event->responsible }}</td></tr>
+@if($event->evidence) · <a href="{{ route('evidence.download',[$case,$event->evidence]) }}">Anexo {{ $event->evidence->id }}</a>@endif</td><td>{{ $event->responsible }}</td></tr>
 @empty<tr><td colspan="4">Sin eventos. Aún no hay base para medir merma.</td></tr>@endforelse
 </tbody></table></div></details>
 @can('account',$case) @if($batch->period->status==='open')

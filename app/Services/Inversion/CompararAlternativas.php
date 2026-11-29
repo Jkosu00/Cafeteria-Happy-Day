@@ -69,11 +69,37 @@ class CompararAlternativas
             } elseif ($inputsReady && $criterion==='vpn_before' && !array_key_exists('profile',$results[$target])) {
                 $threshold=($initial-($current['salvage']-$previous['salvage'])*$factors['pf'])*$factors['ap']+($current['annual_cost']-$previous['annual_cost']);
             }
-            $deltas[]=compact('target','base','initial','difference','threshold','monthly','inputsReady');
+            $incremental = [];
+            foreach (['before'=>'net','after'=>'after_net'] as $basis=>$column) {
+                $incremental[$basis] = $this->incremental($results[$target],$results[$base],$column,(float)($settings['rate'] ?? 0));
+            }
+            $deltas[]=compact('incremental','target','base','initial','difference','threshold','monthly','inputsReady');
         }
         $criterionLabel=$labels[$criterion];
         $partialWinner=array_key_first($ready);
         return compact('ready','eligible','pending','winner','state','ties','deltas','criterion','criterionLabel','reference','partialWinner');
+    }
+
+    private function incremental(array $target, array $base, string $column, float $rate): ?array
+    {
+        $targetRows = $target['rows'] ?? [];
+        $baseRows = $base['rows'] ?? [];
+        if (!$targetRows || array_column($targetRows,'year') !== array_column($baseRows,'year')
+            || !isset($targetRows[0][$column],$baseRows[0][$column])) return null;
+
+        // Orient the differential from the lower to the higher actual initial outlay.
+        $direction = $targetRows[0][$column] > $baseRows[0][$column] ? -1 : 1;
+        $flows = [];
+        $vpn = 0.;
+        foreach ($targetRows as $index=>$row) {
+            if (!isset($row[$column],$baseRows[$index][$column])) return null;
+            $difference = $direction*($row[$column]-$baseRows[$index][$column]);
+            $flows[$row['year']] = $difference;
+            $vpn += $difference*$row['factor'];
+        }
+        $irr = (new Indicadores)->irr($flows);
+        return ['direction'=>$direction,'flows'=>$flows,'vpn'=>$vpn,'tir'=>$irr['rate'] === null ? null : 100*$irr['rate'],
+            'status'=>$irr['status'],'tmar'=>100*$rate];
     }
 
     private function metric(array $data,string $criterion): ?float

@@ -11,3 +11,51 @@
 @media(max-width:440px){.pos-products{grid-template-columns:repeat(2,minmax(0,1fr))}.pos-product{padding:9px;font-size:.85rem}.pos-line input[type=number]{width:70px}}
 @media(prefers-reduced-motion:reduce){.pos-product:active{transform:none}}
 
+.pos-checkout .pos-total {
+    gap: 12px;
+    padding: 12px 14px;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--sage);
+}
+
+.pos-total strong,
+.pos-payment-summary strong {
+    white-space: nowrap;
+}
+
+.pos-payment-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.pos-payment-summary p {
+    margin: 0;
+}
+
+.pos-checkout > [data-pos-submit] {
+    justify-self: stretch;
+    min-height: 46px;
+}
+
+@media (max-width: 440px) {
+    .pos-checkout .pos-total {
+        flex-wrap: wrap;
+    }
+
+    .pos-menu .group-title label {
+        width: 100%;
+        max-width: none;
+    }
+}
+
+.pos-product:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}

@@ -3,13 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\CaseFile;
+use App\Models\Evidence;
 use App\Services\Informes\ReportService;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class InformeController extends Controller
@@ -22,14 +22,15 @@ class InformeController extends Controller
         }
         $runs = $case->runs()->with('scenarioVersion')->latest('id')->limit(40)->get();
         $run = $request->filled('run') ? $case->runs()->findOrFail($request->integer('run')) : $runs->first();
-        $files = $case->evidence()->where('kind', 'manual')->orderBy('title')->get();
+        $files = $case->evidence()->visibleTo(request()->user(), $case)->where('kind', 'manual')->orderBy('title')->get();
+        $visibleEvidence = array_fill_keys($case->evidence()->visibleTo($request->user(), $case)->pluck('id')->all(), true);
         $reports = $case->reports()->with('run.scenarioVersion.period')->when(! $request->user()->can('privateEvidence', $case), fn ($q) => $q->where('audience', 'defense'))->latest('id')->limit(30)->get();
         $controls = $run ? $service->controls($run)->keyBy(fn ($item) => $item->alternative.'.'.$item->indicator) : collect();
         $blockers = $run ? $service->blockers($case, $run) : [];
         $scores = $run ? $run->indicators()->get()->keyBy('alternative') : collect();
 
         $options=$run ? $service->options($run) : [];
-        $currentScores=$scores->map(fn($score)=>$service->metricsFor($run,$score->data));
+        $currentScores=$scores->map(fn($score,$code)=>$service->metricsFor($run,$score->data,$code));
         $superseded=[];
         foreach ($reports as $report) {
             $scenario=$report->run->scenarioVersion;
@@ -40,30 +41,42 @@ class InformeController extends Controller
                 && $item->run->scenarioVersion->period_revision>$scenario->period_revision);
             $superseded[$report->id]=['later'=>$later,'stale'=>$scenario->period?->review_required || $scenario->period?->status!=='closed' || $scenario->period?->revision!==$scenario->period_revision];
         }
-        return view('informes.index',compact('case','runs','run','files','reports','controls','blockers','scores','options','currentScores','superseded'));
+        return view('informes.index',compact('case','runs','run','files','visibleEvidence','reports','controls','blockers','scores','options','currentScores','superseded'));
     }
 
     public function control(Request $request, CaseFile $case, int $run,ReportService $service)
     {
         Gate::authorize('review', $case);
         $data = $request->validate([
-            'alternative' => 'required|string|max:12', 'indicator' => ['required', Rule::in(array_keys(ReportService::METRICS))],
-            'manual' => 'required|decimal:0,10|between:-99999999999,99999999999', 'procedure' => 'required|string|min:12|max:4000',
-            'evidence_id' => ['required', 'integer', Rule::exists('evidence', 'id')->where('case_id', $case->id)->where('kind', 'manual')],
+            'alternative' => 'required|string|max:12', 'indicator' => ['required', 'string', 'max:64'],
+            'indeterminate' => 'sometimes|boolean', 'manual' => 'nullable|decimal:0,10|between:-99999999999,99999999999', 'procedure' => 'required|string|min:12|max:4000',
+            'explanation' => 'nullable|string|min:12|max:1500',
+            'evidence_id' => ['required', 'integer', Evidence::visibleRule($case, request()->user())->where('kind', 'manual')],
         ]);
         DB::transaction(function () use ($request, $case, $run, $data, $service) {
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $record = $case->runs()->findOrFail($run);
             abort_if($record->user_id === $request->user()->id, 403, 'El control requiere una persona distinta de quien calculó la corrida.');
             $indicator=$record->indicators()->where('alternative',$data['alternative'])->firstOrFail()->data;
-            $score=$service->metricsFor($record,$indicator)[$data['indicator']] ?? null;
-            if ($score === null) {
-                throw ValidationException::withMessages(['manual' => 'El indicador está pendiente o es indeterminado.']);
+            $metric=$service->metricsFor($record,$indicator,$data['alternative'])[$data['indicator']] ?? null;
+            $indeterminate=(bool)($data['indeterminate'] ?? false);
+            if (!$metric || $metric['status']==='missing' || $indeterminate!==($metric['status']==='indeterminate')
+                || $indeterminate===isset($data['manual'])) {
+                throw ValidationException::withMessages(['manual'=>'Ingresa un resultado para un indicador calculado o justifica la indeterminación sin valor numérico.']);
             }
-            $difference = $score - (float) $data['manual'];
-            $tolerance = ReportService::METRICS[$data['indicator']][2];
-            $control = $record->controls()->create($data + ['case_id' => $case->id, 'user_id' => $request->user()->id,
-                'difference' => $difference, 'within_tolerance' => abs($difference) <= $tolerance + 1e-10]);
+            $difference=$indeterminate ? null : $metric['value']-(float)$data['manual'];
+            $tolerance=$metric['tolerance'];
+            $within=$indeterminate || abs($difference)<=$tolerance+1e-10;
+            if (!$within && blank($data['explanation'] ?? null)) {
+                throw ValidationException::withMessages(['explanation'=>'Explica la diferencia fuera de tolerancia.']);
+            }
+            $procedure=$data['procedure'];
+            if (isset($data['explanation'])) $procedure.="\nExplicación: ".$data['explanation'];
+            $control=$record->controls()->create([
+                'case_id'=>$case->id,'user_id'=>$request->user()->id,'alternative'=>$data['alternative'],
+                'indicator'=>$data['indicator'],'evidence_id'=>$data['evidence_id'],'manual'=>$data['manual'] ?? null,
+                'difference'=>$difference,'procedure'=>$procedure,'within_tolerance'=>$within,'indeterminate'=>$indeterminate,
+            ]);
             $case->audit($request->user()->id, 'control.registrado', $control, ['diferencia' => $difference, 'tolerancia' => $tolerance]);
         });
 
@@ -89,7 +102,11 @@ class InformeController extends Controller
         $options->setIsRemoteEnabled(false)->setIsPhpEnabled(false)->setDefaultFont('DejaVu Sans');
         $renderer = new Dompdf($options);
         $renderer->setPaper('letter', 'portrait');
-        $renderer->loadHtml(view($report->audience === 'internal' ? 'informes.pdf' : 'informes.defense-pdf', ['report' => $report, 'data' => $report->snapshot])->render(), 'UTF-8');
+        $visibleEvidence = $report->audience === 'internal'
+            ? array_fill_keys($case->evidence()->visibleTo(request()->user(), $case)->pluck('id')->all(), true) : [];
+        $renderer->loadHtml(view($report->audience === 'internal' ? 'informes.pdf' : 'informes.defense-pdf', [
+            'case' => $case, 'report' => $report, 'data' => $report->snapshot, 'visibleEvidence' => $visibleEvidence,
+        ])->render(), 'UTF-8');
         $renderer->render();
         $canvas = $renderer->getCanvas();
         $font = $renderer->getFontMetrics()->getFont('DejaVu Sans', 'normal');

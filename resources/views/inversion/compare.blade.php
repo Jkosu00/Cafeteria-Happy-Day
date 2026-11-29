@@ -90,6 +90,22 @@ $thresholdKg=$threshold!==null && $avoidablePrice>0 && !empty($savingsSource['ev
 <td class="num">{{ $before!==null && $before['bc']===null ? 'Sin costo comparable' : $number($before['bc'] ?? null,3) }}</td></tr>
 @endforeach
 </tbody></table></div>
+@if(collect($summary['deltas'])->contains(fn ($delta)=>array_filter($delta['incremental'] ?? [])!==[]))
+<details><summary>TIR incremental y flujos diferenciales</summary>
+<p>El flujo resta la opción de menor desembolso a la de mayor desembolso. Con flujo convencional, contrasta la TIR incremental con la TMAR. El ΔVPN permite interpretar el incremento incluso si la TIR es indeterminada.</p>
+@foreach($summary['deltas'] as $delta)
+@foreach(['before'=>'Antes de impuesto','after'=>'Después de impuesto'] as $basis=>$title)
+@continue(!($increment=$delta['incremental'][$basis] ?? null))
+@php [$higher,$lower]=$increment['direction']===1 ? [$delta['target'],$delta['base']] : [$delta['base'],$delta['target']]; @endphp
+<details><summary>{{ $label($higher) }} − {{ $label($lower) }} · {{ $title }}</summary>
+<p>ΔVPN USD {{ $number($increment['vpn']) }} · TIR incremental {{ $increment['tir']===null ? $increment['status'] : $number($increment['tir']).' %' }} · TMAR {{ $number($increment['tmar']) }} %</p>
+<div class="table-wrap"><table><thead><tr><th>Año</th><th class="num">Flujo diferencial USD</th></tr></thead><tbody>
+@foreach($increment['flows'] as $year=>$flow)<tr><th scope="row">{{ $year }}</th><td class="num">{{ $number($flow) }}</td></tr>@endforeach
+</tbody></table></div></details>
+@endforeach
+@endforeach
+</details>
+@endif
 @if($basisDeltas->isNotEmpty())
 <details><summary>Ver diferencias frente a {{ $label($reference) }}</summary><div class="table-wrap"><table><thead><tr><th>Opción</th><th class="num">Desembolso adicional USD</th><th class="num">{{ $criterion==='cost' ? 'Diferencia de costo anual USD' : 'ΔVPN USD' }}</th><th class="num">Ahorro mensual para igualar</th></tr></thead><tbody>
 @foreach($basisDeltas as $delta)
@@ -123,6 +139,7 @@ $thresholdKg=$threshold!==null && $avoidablePrice>0 && !empty($savingsSource['ev
 <p>Tasa real equivalente mensual {{ $number(100*expm1(log1p((float)$scenario->rate)/12),4) }} %.</p>
 </details></section>
 @foreach($codes as $code)
+@php($visibleEvidence = array_fill_keys($files->modelKeys(), true))
 @include('inversion.detail',['code'=>$code,'alt'=>$snapshot['alternatives'][$code],'score'=>$indicators[$code]->data,'rows'=>$annual->get($code,collect())])
 @endforeach
 @include('inversion.replacement')

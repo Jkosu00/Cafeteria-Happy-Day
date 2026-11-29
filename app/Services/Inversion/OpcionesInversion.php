@@ -35,7 +35,7 @@ class OpcionesInversion
             $key=substr($input->key,strrpos($input->key,'.')+1);
             $target=$case->inputs()->where('key',"alt.{$copy->code}.$key")->first();
             if (!$target) continue;
-            $target->update($input->only(['value','nature','effective_on','note']));
+            $target->update($input->only(['value','nature','effective_on','note','ledger_source']));
             $target->evidence()->syncWithPivotValues($input->evidence->modelKeys(),['case_id'=>$case->id,'confirms'=>$target->label]);
         }
         foreach ($original->assets as $asset) {

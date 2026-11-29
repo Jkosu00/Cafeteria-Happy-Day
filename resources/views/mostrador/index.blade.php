@@ -9,24 +9,29 @@
 @if(!$periodOpen)<p class="notice notice-info">Pide a Contabilidad que abra el periodo de hoy antes de registrar ventas.</p>@endif
 
 @if($shift?->status==='open' && $shift->business_on===today()->toDateString())
-<section class="pos-workbench" data-pos data-restore='{{ json_encode(old('lines',[]),JSON_THROW_ON_ERROR) }}'>
+<section class="pos-workbench" data-pos data-period-open="{{ $periodOpen ? '1' : '0' }}" data-restore='{{ json_encode(old('lines',[]),JSON_THROW_ON_ERROR) }}'>
 <div class="panel pos-menu">
   <div class="group-title"><h2>Productos</h2><label>Buscar por nombre o código<input type="search" data-pos-search autocomplete="off"></label></div>
+  <label class="pos-category">Categoría<select data-pos-category><option value="">Todas las categorías</option>@foreach($items->pluck('family')->filter()->unique()->sort() as $family)<option>{{ $family }}</option>@endforeach</select></label>
+  <a class="pos-cart-jump" href="#pedido-actual">Ir al pedido actual</a>
   <div class="pos-products">
   @foreach($items as $item)
-    <button type="button" class="pos-product" data-item="{{ $item->id }}" data-price="{{ $item->price }}" data-version="{{ $item->version }}" data-name="{{ $item->name }}" data-search="{{ $item->sku.' '.$item->name.' '.$item->family }}">
+    @php($stock = $availability[$item->id])
+    <button type="button" class="pos-product" data-category="{{ $item->family }}" data-stock='{{ json_encode($stock['tracked'], JSON_THROW_ON_ERROR) }}' data-balances='{{ json_encode($stock['balances'], JSON_THROW_ON_ERROR) }}' data-stock-valid="{{ (int)$stock['valid'] }}" data-stock-periodic="{{ (int)$stock['periodic'] }}" @disabled($stock['available'] === '0.0000') data-item="{{ $item->id }}" data-price="{{ $item->price }}" data-version="{{ $item->version }}" data-name="{{ $item->name }}" data-search="{{ $item->sku.' '.$item->name.' '.$item->family }}">
         <small>{{ $item->family }} · {{ $item->unit }}</small><strong>{{ $item->name }}</strong><span>USD {{ \App\Services\Operacion\Dinero::decimal($item->price) }}</span>
+        <small data-pos-stock>{{ $stock['available'] === '0.0000' ? 'No disponible' : ($stock['available'] !== null ? rtrim(rtrim($stock['available'],'0'),'.').' disponibles' : ($stock['periodic'] ? 'Existencia por confirmar' : 'Sin control de stock')) }}</small>
     </button>
   @endforeach
   </div>
   <p data-pos-empty class="empty" @if($items->isNotEmpty()) hidden @endif>{{ $items->isEmpty() ? 'El catálogo todavía no tiene productos habilitados para vender.' : 'No encontramos productos con esa búsqueda.' }}</p>
 </div>
-<form class="panel form-stack pos-checkout" method="post" action="{{ route('pos.charge',$case) }}" data-pos-form data-busy>
+<form id="pedido-actual" tabindex="-1" class="panel form-stack pos-checkout" method="post" action="{{ route('pos.charge',$case) }}" data-pos-form data-busy>
 @csrf
 <input type="hidden" name="shift" value="{{ $shift->id }}"><input type="hidden" name="key" value="{{ old('key',$key) }}">
 <h2>Pedido actual</h2>
-<div data-pos-lines></div><p class="empty" data-pos-cart-empty>Selecciona un producto para empezar.</p>
-<p class="pos-total">Total <strong data-pos-total aria-live="polite">USD 0.00</strong></p>
+<div data-pos-lines></div><p class="muted" data-pos-stock-status role="status" hidden>El pedido supera las existencias aptas. Ajusta las cantidades.</p><p class="empty" data-pos-cart-empty>Selecciona un producto para empezar.</p>
+<p data-pos-discounts hidden>Descuentos del pedido <strong></strong></p>
+<p class="pos-total">Total a cobrar <strong data-pos-total aria-live="polite">USD 0.00</strong></p>
 <label class="check"><input type="checkbox" name="takeaway" value="1" @checked(old('takeaway'))> Para llevar</label>
 <div class="actions"><button class="btn btn-secondary" type="button" data-fill-cash>Todo en efectivo</button><button class="btn btn-secondary" type="button" data-fill-card>Todo con tarjeta</button></div>
 <details data-pos-mixed @if((float)old('payments.1.applied')+(float)old('payments.2.applied')+(float)old('payments.3.applied')>0) open @endif>
@@ -41,8 +46,11 @@
 <label>Cliente<input name="customer" maxlength="150" value="{{ old('customer') }}"></label><label>Vencimiento<input name="due_on" type="date" min="{{ today()->toDateString() }}" value="{{ old('due_on') }}"></label>
 </div>
 </details>
-<label>Efectivo entregado USD<input name="payments[0][received]" inputmode="decimal" type="number" min="0" step=".01" value="{{ old('payments.0.received') }}" data-pos-received></label>
-<p class="muted">Vuelto <strong data-pos-change aria-live="polite">USD 0.00</strong> · <span data-pos-balance></span></p>
+<label data-pos-cash-field>Efectivo entregado USD<input name="payments[0][received]" inputmode="decimal" type="number" min="0" step=".01" value="{{ old('payments.0.received') }}" data-pos-received></label>
+<div class="pos-payment-summary">
+    <p data-pos-balance role="status"></p>
+    <p>Vuelto <strong data-pos-change>USD 0.00</strong></p>
+</div>
 
 <details @if(old('document')==='credit_fiscal') open @endif><summary>Comprobante académico</summary>
 <label>Tipo de comprobante<select name="document" data-pos-document>
@@ -54,7 +62,7 @@
 <label>Actividad ficticia<input name="receiver[activity]" maxlength="140" value="{{ old('receiver.activity') }}"></label>
 <label>Dirección ficticia<input name="receiver[address]" maxlength="160" value="{{ old('receiver.address') }}"></label>
 </div></details>
-<button class="btn btn-primary" type="submit" data-pos-submit data-busy-label="Guardando venta…">Cobrar</button>
+<button class="btn btn-primary" type="submit" data-pos-submit data-busy-label="Guardando venta…" disabled>Cobrar</button>
 <noscript><p>Activa JavaScript para usar el carrito de mostrador.</p></noscript>
 </form>
 <template data-pos-line>
@@ -82,7 +90,7 @@
 @endif
 @if($shift?->status==='open')
 <section class="panel"><h2>Contar caja</h2><p>Cuenta el efectivo y verifica tarjeta y transferencias antes de consultar la diferencia.</p>
-<form class="form-row" action="{{ route('pos.close',[$case,$shift->id]) }}" method="post" data-busy>@csrf
+<form class="form-row" data-confirm="¿Enviar el conteo para cerrar el turno?" action="{{ route('pos.close',[$case,$shift->id]) }}" method="post" data-busy>@csrf
 @foreach(['cash'=>'Efectivo contado USD','card'=>'Tarjeta verificada USD','transfer'=>'Transferencia verificada USD'] as $field=>$label)
 <label>{{ $label }}<input type="number" step=".01" min="0" name="{{ $field }}" value="{{ old($field) }}" required></label>
 @endforeach

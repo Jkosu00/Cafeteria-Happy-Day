@@ -27,6 +27,8 @@ Los comprobantes de mostrador indican **Simulación académica · sin validez fi
 
 ## Desarrollo y pruebas
 
+Define `HAPPY_DAY_INSTANCE_LABEL` como `Negocio` o `Defensa` en el `.env` de cada instalación para identificarla en la pantalla de acceso y en la cabecera. En Docker, pasa la variable al servicio de aplicación. Si la configuración está en caché, vuelve a generarla después del cambio.
+
 Con PHP y Composer, ejecuta `composer install`. Con Node y npm, ejecuta `npm ci` y `npm run build`. Usa una base **PostgreSQL separada** cuyo nombre termine en `_test`. En el Escritorio, ejecuta `powershell -File .\scripts\Pruebas-HappyDay.ps1`. Configura una base independiente antes de correr pruebas en Docker.
 
 Los comandos `happyday:demo` y `happyday:mostrador-demo` requieren el entorno de pruebas y una base aislada. `scripts/Verificar-Navegador.ps1` configura una base de navegador y genera sus credenciales en memoria. Para la recuperación de una copia anterior usa `scripts/Verificar-Restauracion.php` con un respaldo y `--migrate`.

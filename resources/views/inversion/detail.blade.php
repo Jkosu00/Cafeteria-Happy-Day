@@ -8,7 +8,7 @@
 @elseif($method['method']==='quantity') {{ $method['avoided_kg'] }} kg/mes × USD {{ $method['avoidable_price'] }}/kg = {{ $currency((float)$method['avoided_kg']*(float)$method['avoidable_price']) }}/mes
 @else Ahorro todavía desconocido @endif
 @if(isset($method['nature'])) · <x-status :value="$method['nature']" /> · {{ $method['period'] }} · {{ $method['origin'] }} @endif
-@if($method['evidence'] ?? null) @can('privateEvidence',$case) · <a href="{{ route('evidence.download',[$case,$method['evidence']['id']]) }}">Ver respaldo</a>@endcan @endif
+@if(isset($visibleEvidence[$method['evidence']['id'] ?? 0])) · <a href="{{ route('evidence.download',[$case,$method['evidence']['id']]) }}">Ver respaldo</a>@endif
 </p>
 @endif
 @if(($score['cost'] ?? null) && !$score['before'])
@@ -51,7 +51,7 @@ $composition=collect(['Electricidad'=>'electricity','Mantenimiento'=>'maintenanc
 @endif
 @if(!empty($alt['assets']))
 <details><summary>Desglose de partidas y depreciación individual</summary>
-@foreach($alt['assets'] as $asset)<div class="datum"><strong>{{ $asset['name'] }}</strong> · {{ \App\Models\Asset::classifications()[$asset['classification']] }} · {{ $currency($asset['cost']) }}<p>{{ $asset['policy'] }} @if($asset['evidence']) · Anexo {{ $asset['evidence']['id'] }} @endif</p></div>@endforeach
+@foreach($alt['assets'] as $asset)<div class="datum"><strong>{{ $asset['name'] }}</strong> · {{ \App\Models\Asset::classifications()[$asset['classification']] }} · {{ $currency($asset['cost']) }}<p>{{ $asset['policy'] }} @if(isset($visibleEvidence[$asset['evidence']['id'] ?? 0])) · Anexo {{ $asset['evidence']['id'] }} @endif</p></div>@endforeach
 @foreach(['straight'=>'Línea recta','digits'=>'Suma de dígitos'] as $method=>$label)
 @foreach($score['assetSchedules'][$method]['schedules'] ?? [] as $series)
 <div class="table-wrap"><table><caption>{{ $series['name'] }} · {{ $label }}</caption>
@@ -72,7 +72,7 @@ $composition=collect(['Electricidad'=>'electricity','Mantenimiento'=>'maintenanc
 <div class="table-wrap"><table><thead><tr><th>Criterio</th><th>Estado</th><th>Respaldo</th></tr></thead><tbody>
 @foreach(\App\Models\Alternative::criteria() as $key=>$label)
 @php $check=$alt['checks'][$key] ?? null; @endphp
-<tr><th>{{ $label }}</th><td><x-status :value="$check['state'] ?? 'pending'" /></td><td>{{ $check['note'] ?? 'Por documentar' }} @if($check['evidence']) · Anexo {{ $check['evidence']['id'] }}@endif</td></tr>
+<tr><th>{{ $label }}</th><td><x-status :value="$check['state'] ?? 'pending'" /></td><td>{{ $check['note'] ?? 'Por documentar' }} @if(isset($visibleEvidence[$check['evidence']['id'] ?? 0])) · Anexo {{ $check['evidence']['id'] }}@endif</td></tr>
 @endforeach
 </tbody></table></div>
 @if($alt['batch'])
@@ -80,11 +80,22 @@ $composition=collect(['Electricidad'=>'electricity','Mantenimiento'=>'maintenanc
 @endif
 <p class="form-section"><a href="{{ route('evidence.index',$case) }}">Consultar la TMAR, el impuesto y los respaldos generales</a></p>
 @foreach($alt['fields'] as $datum)
+@if(isset($datum['ledger']))
+@php $trace=$datum['ledger']; @endphp
+<details><summary>{{ $datum['label'] }} · origen en mayor</summary>
+<p>Aplicado al flujo: {{ $trace['value'] ?? 'Pendiente' }} {{ $datum['unit'] }}. El cálculo toma el saldo neto del período y aplica el factor de atribución indicado.</p>
+@can('bookRead',$case)
+<p>Cuenta {{ $trace['account_code'] ?? 'sin movimientos publicados' }} · período #{{ $trace['period_id'] ?? 'pendiente' }} · revisión {{ $trace['period_revision'] ?? 'pendiente' }} · USD {{ $trace['net'] }} × {{ $trace['factor'] }}.</p>
+@foreach($trace['lines'] as $line)<p><a href="{{ route('entries.show',[$case,$line['entry_id']]) }}">Asiento #{{ $line['entry_id'] }}</a> · Línea #{{ $line['line_id'] }} · USD {{ $line['amount'] }}
+@if(isset($visibleEvidence[$line['evidence_id']])) · <a href="{{ route('evidence.download',[$case,$line['evidence_id']]) }}">Anexo {{ $line['evidence_id'] }}</a> @endif</p>@endforeach
+@endcan
+</details>
+@endif
 @if($datum['value']!==null)
 <div class="datum"><strong>{{ $datum['label'] }}</strong> · {{ $datum['value'] }} {{ $datum['unit'] }} · V{{ $datum['version'] }} <x-status :value="$datum['supported'] ? 'verified' : $datum['nature']" />
 @if($datum['note'])<p class="meta">{{ $datum['note'] }}</p>@endif
-@forelse($datum['sources'] as $file)
-<p class="meta">Anexo {{ $file['id'] }} · {{ $file['origin'] }} · {{ $file['locator'] }} @can('privateEvidence',$case) · <a href="{{ route('evidence.download',[$case,$file['id']]) }}">Descargar</a>@endcan</p>
+@forelse(array_filter($datum['sources'],fn ($file) => isset($visibleEvidence[$file['id']])) as $file)
+<p class="meta">Anexo {{ $file['id'] }} · {{ $file['origin'] }} · {{ $file['locator'] }} · <a href="{{ route('evidence.download',[$case,$file['id']]) }}">Descargar</a></p>
 @empty<p class="meta">Respaldo pendiente.</p>@endforelse
 </div>
 @endif

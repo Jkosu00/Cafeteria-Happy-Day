@@ -11,7 +11,7 @@
 <p class="notice notice-info">{{ $legend }}</p>
 <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th class="num">USD</th></tr></thead><tbody>
 @foreach($lines as $line) @php($detail=json_decode($line->snapshot,true))
-<tr><th>{{ $detail['name'] }}</th><td>{{ rtrim(rtrim($line->quantity,'0'),'.') }} {{ $detail['unit'] }}</td><td class="num">{{ $money($line->total) }}</td></tr>
+<tr><th>{{ $detail['name'] }} @if($line->discount)<small class="discount-note">Descuento USD {{ $money($line->discount) }}</small>@endif</th><td>{{ rtrim(rtrim($line->quantity,'0'),'.') }} {{ $detail['unit'] }}</td><td class="num">{{ $money($line->total) }}</td></tr>
 @endforeach
 </tbody><tfoot><tr><th>Total</th><td></td><th class="num">{{ $money($sale->total) }}</th></tr></tfoot></table></div>
 <p>Base USD {{ $money($sale->subtotal) }} · Impuesto del comprobante USD {{ $money($sale->tax) }}</p>
@@ -25,10 +25,10 @@
 <section class="panel"><h2>Cobro</h2>
 @foreach($tenders as $tender)<p>{{ $methods[$tender->method] }} · USD {{ $money($tender->applied) }}
 @if($tender->method==='cash')<br>Recibido USD {{ $money($tender->received) }} · Vuelto USD {{ $money($tender->change) }}@endif</p>@endforeach
-@foreach($returns as $return)<p>Devolución #{{ $return->id }} · USD {{ $money($return->amount) }} · {{ $return->reason }}</p>@endforeach
+@foreach($returns as $return)<p class="notice notice-info">Devolución #{{ $return->id }} · USD {{ $money($return->amount) }} · {{ $return->reason }}</p>@endforeach
 @foreach($refundRequests as $refund)<p>Solicitud #{{ $refund->id }} · {{ ['pending'=>'Pendiente','approved'=>'Aprobada','rejected'=>'Rechazada'][$refund->status] }} @if($refund->decision_note) · {{ $refund->decision_note }} @endif</p>@endforeach
 @if(auth()->user()->can('posSell',$case) && $sale->user_id===auth()->id())
-<details><summary>Solicitar devolución</summary><form class="form-stack" action="{{ route('pos.refund.request',[$case,$sale->id]) }}" method="post" data-busy>@csrf
+<details><summary>Solicitar devolución</summary><form class="form-stack" data-confirm="¿Enviar esta solicitud de devolución?" action="{{ route('pos.refund.request',[$case,$sale->id]) }}" method="post" data-busy>@csrf
 <input type="hidden" name="key" value="{{ $key }}">
 <label>Producto<select name="line">@foreach($lines as $line)<option value="{{ $line->id }}">{{ json_decode($line->snapshot,true)['name'] }}</option>@endforeach</select></label>
 <div class="form-row"><label>Cantidad<input name="quantity" type="number" step=".0001" min=".0001" required></label>

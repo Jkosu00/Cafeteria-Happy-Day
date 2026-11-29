@@ -16,6 +16,50 @@ class InversionTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_el_costo_atribuido_del_mayor_se_aplica_y_queda_congelado_en_la_corrida(): void
+    {
+        config(['happyday.demo_password'=>'contraseña-pruebas']);
+        Storage::fake('local');
+        $this->seed([DatabaseSeeder::class, DemoSeeder::class, DemoProduccionSeeder::class, DemoInversionSeeder::class]);
+        $case = CaseFile::where('scope','demo')->firstOrFail();
+        $original = $case->runs()->sole();
+        $actor = User::findOrFail($original->user_id);
+        $option = $case->alternatives()->where('code','A')->sole();
+        $account = $case->accounts()->where('code','5103')->sole();
+        $this->actingAs($actor)->patch(route('investment.update',[$case,$option]),[
+            'version'=>$option->version,'name'=>$option->name,'package'=>$option->package,
+            'fields'=>['maintenance'=>['value'=>'999','ledger_account'=>$account->id,'ledger_factor'=>'0.1',
+                'note'=>'Atribución anual del costo registrado de servicios.']],
+        ])->assertSessionHasNoErrors();
+        $settings = $original->scenarioVersion->snapshot['settings'];
+        $run = app(\App\Services\Inversion\GuardarCorrida::class)->base($case,$settings,$actor->id);
+        $trace = $run->scenarioVersion->snapshot['alternatives']['A']['fields']['maintenance']['ledger'];
+        $this->assertSame('2000.00',$trace['net']);
+        $this->assertEquals(200,$trace['value']);
+        $this->assertEquals(999,$trace['captured_value']);
+        $this->assertCount(1,$trace['lines']);
+        $score = $run->indicators()->where('alternative','A')->sole()->data;
+        $this->assertEquals(200,$score['breakdown']['maintenance']);
+        $this->assertEqualsWithDelta(228.31490-140*3.6047762,$score['before']['vpn'],.01);
+        $ab = collect($original->comparison['deltas'])->first(fn ($row)=>$row['target']==='B' && $row['base']==='A');
+        $this->assertEqualsWithDelta(-52.461263,$ab['incremental']['before']['vpn'],.00001);
+        $this->assertEqualsWithDelta(-150,$ab['incremental']['before']['flows'][0],.00001);
+        $rate = $ab['incremental']['before']['tir']/100;
+        $this->assertLessThan(.12,$rate);
+        $this->assertEqualsWithDelta(0,-150+23.91*array_sum(array_map(fn ($year)=>1/(1+$rate)**$year,range(1,5)))+20/(1+$rate)**5,0.0001);
+        $this->assertNotNull($ab['incremental']['after']);
+        $this->get(route('investment.compare',[$case,$run]))->assertOk()->assertSee('origen en mayor')->assertSee('TIR incremental');
+        $case->inputs()->where('key','alt.A.maintenance')->firstOrFail()->update([
+            'ledger_source'=>['account_id'=>$account->id,'factor'=>'0.2'],
+        ]);
+        $changed = app(\App\Services\Inversion\GuardarCorrida::class)->base($case,$settings,$actor->id);
+        $this->assertEquals(400,$changed->indicators()->where('alternative','A')->sole()->data['breakdown']['maintenance']);
+        $this->assertEquals(200,$run->fresh()->indicators()->where('alternative','A')->sole()->data['breakdown']['maintenance']);
+        unset($settings['period_id']);
+        $unmapped = app(\App\Services\Inversion\GuardarCorrida::class)->base($case,$settings,$actor->id);
+        $this->assertNull($unmapped->indicators()->where('alternative','A')->sole()->data['before']);
+    }
+
     public function test_versiones_sensibilidad_pendientes_y_trazabilidad(): void
     {
         config(['happyday.demo_password' => 'contraseña-pruebas', 'happyday.demo_email' => 'demo@example.test']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\CaseFile;
+use App\Models\Evidence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,7 +21,7 @@ class ActivoController extends Controller
             'assets.*.name' => 'nullable|string|max:180', 'assets.*.classification' => ['required', Rule::in(array_keys(Asset::classifications()))],
             'assets.*.cost' => 'nullable|decimal:0,2|min:0|max:999999999', 'assets.*.residual' => 'nullable|decimal:0,2|min:0|max:999999999',
             'assets.*.life' => 'nullable|integer|min:1|max:100', 'assets.*.fiscal_life' => 'nullable|integer|min:1|max:100',
-            'assets.*.policy' => 'nullable|string|max:1000', 'assets.*.evidence_id' => ['nullable', 'integer', Rule::exists('evidence', 'id')->where('case_id', $case->id)],
+            'assets.*.policy' => 'nullable|string|max:1000', 'assets.*.evidence_id' => ['nullable', 'integer', Evidence::visibleRule($case, request()->user())],
         ]);
         $rows = array_filter($data['assets'] ?? [], fn ($row) => ! blank($row['name'] ?? null));
         foreach ($rows as $i => $row) {

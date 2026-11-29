@@ -72,9 +72,16 @@ $recover=(int)old('editing')===$alternative->id;
 <details @if($recover && $errors->has($fieldPrefix.'.value')) open @endif><summary>{{ $label }} · {{ $datum?->value===null ? 'Pendiente' : number_format((float)$datum->value,2).' '.$unit }}</summary>
 <p class="muted">{{ $dependency }}</p>
 <div class="form-row form-section"><label>Valor ({{ $unit }})<input name="fields[{{ $key }}][value]" type="number" min="0" step="any" value="{{ $recover ? old($fieldPrefix.'.value',$datum?->value) : $datum?->value }}"></label>
-<label>Naturaleza<select name="fields[{{ $key }}][nature]">@foreach(['estimated'=>'Estimación','documented'=>'Documentado','pending'=>'Pendiente'] as $status=>$text)<option value="{{ $status }}" @selected(($recover ? old($fieldPrefix.'.nature',$datum?->nature) : $datum?->nature)===$status && $datum?->value!==null)>{{ $text }}</option>@endforeach</select></label>
+<label>Naturaleza<select name="fields[{{ $key }}][nature]">@foreach(['estimated'=>'Estimación','documented'=>'Documentado','pending'=>'Pendiente'] as $status=>$text)<option value="{{ $status }}" @selected(($recover ? old($fieldPrefix.'.nature',$datum?->nature) : $datum?->nature)===$status && ($datum?->value!==null || $datum?->ledger_source!==null))>{{ $text }}</option>@endforeach</select></label>
 <label>Vigencia<input type="date" name="fields[{{ $key }}][date]" value="{{ $recover ? old($fieldPrefix.'.date',$datum?->effective_on?->toDateString()) : $datum?->effective_on?->toDateString() }}"></label></div>
 <label>Origen o justificación<input name="fields[{{ $key }}][note]" maxlength="1000" value="{{ $recover ? old($fieldPrefix.'.note',$datum?->note) : $datum?->note }}"></label>
+@if(in_array($key,\App\Models\Alternative::LEDGER_COSTS,true) && auth()->user()->can('bookRead',$case))
+<div class="form-row"><label>Cuenta de gasto del período elegido<select name="fields[{{ $key }}][ledger_account]"><option value="">Usar valor capturado</option>
+@foreach($costAccounts as $account)<option value="{{ $account->id }}" @selected($account->id==($recover ? old($fieldPrefix.'.ledger_account',$datum?->ledger_source['account_id'] ?? null) : ($datum?->ledger_source['account_id'] ?? null)))>{{ $account->label() }}</option>@endforeach
+</select></label>
+<label>Factor de atribución y anualización<input name="fields[{{ $key }}][ledger_factor]" type="number" min=".000001" max="366" step=".000001" value="{{ $recover ? old($fieldPrefix.'.ledger_factor',$datum?->ledger_source['factor'] ?? '') : ($datum?->ledger_source['factor'] ?? '') }}"></label></div>
+<p class="muted">La cuenta elegida sustituye el importe capturado. Justifica el factor, incluida la proporción del gasto atribuible a esta alternativa.</p>
+@endif
 <label>Respaldos<select name="fields[{{ $key }}][sources][]" multiple size="2">@foreach($files as $file)<option value="{{ $file->id }}" @selected(in_array($file->id,$recover ? old($fieldPrefix.'.sources',[]) : ($datum?->evidence->modelKeys() ?? [])))>#{{ $file->id }} · {{ $file->title }}</option>@endforeach</select></label>
 </details>
 @endforeach

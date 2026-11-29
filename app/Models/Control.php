@@ -10,7 +10,7 @@ class Control extends Model
 
     protected function casts(): array
     {
-        return ['within_tolerance' => 'boolean'];
+        return ['within_tolerance' => 'boolean', 'indeterminate' => 'boolean'];
     }
 
     public function reviewer()

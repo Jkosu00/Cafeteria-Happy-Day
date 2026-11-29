@@ -39,7 +39,7 @@
 <p>{{ $result['formula'] }}</p>
 <p><x-status :value="$record->nature" /> {{ $record->origin }}</p>
 @if($record->note)<p>{{ $record->note }}</p>@endif
-@if($record->evidence) @can('privateEvidence',$case)<a href="{{ route('evidence.download',[$case,$record->evidence]) }}">Ver respaldo</a>@endcan @endif
+@if($record->evidence && $files->contains('id', $record->evidence->id)) <a href="{{ route('evidence.download',[$case,$record->evidence]) }}">Ver respaldo</a>@endif
 @endif
 </section></div>
 @endsection

@@ -43,8 +43,12 @@ class CobrarSaldo
             $date=today()->toDateString();
             abort_unless($shift->business_on===$date,409,'Abre un turno de hoy para registrar el abono.');
             $prior=$this->journal->existing($case,$data['key']);
+            $fingerprint = HuellaSolicitud::calcular($data);
             if($prior) {
-                abort_unless(DB::table('pos_tenders')->where('entry_id',$prior->id)->where('shift_id',$shift->id)->exists(),409);
+                $tender = DB::table('pos_tenders')->where('entry_id', $prior->id)
+                    ->where('shift_id', $shift->id)->where('user_id', $actor)->first();
+                abort_unless($tender, 409);
+                HuellaSolicitud::comprobar($tender->request_fingerprint, $fingerprint);
                 return;
             }
             $original=$this->documents($case,$actor,$all)->findOrFail($data['original']);
@@ -56,7 +60,8 @@ class CobrarSaldo
             ],$actor,$evidence);
             $entry=$this->publisher->execute($case,$entry->id,1,$actor);
             DB::table('pos_tenders')->insert(['shift_id'=>$shift->id,'method'=>$method,'applied'=>Dinero::cents($data['amount']),
-                'entry_id'=>$entry->id,'user_id'=>$actor,'reason'=>'Abono de cliente','created_at'=>now()]);
+                'entry_id'=>$entry->id,'user_id'=>$actor,'reason'=>'Abono de cliente',
+                'request_fingerprint'=>$fingerprint,'created_at'=>now()]);
         },3);
     }
 }

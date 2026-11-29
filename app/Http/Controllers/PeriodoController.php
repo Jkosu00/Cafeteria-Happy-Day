@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CaseFile;
+use App\Models\Evidence;
 use App\Services\Contabilidad\CerrarPeriodo;
 use App\Services\Contabilidad\Libro;
 use Carbon\CarbonImmutable;
@@ -86,7 +87,7 @@ class PeriodoController extends Controller
         $reconciliations = $period->reconciliations()->with('account')->get()->keyBy('account_id');
         $eligible = $case->accounts()->whereIn('code', ['1101', '1102', '1104'])->orderBy('code')->get();
         $balances = $eligible->mapWithKeys(fn ($account) => [$account->id => $libro->mayor($case, $period, $account->id)['balance']]);
-        $evidence = $case->evidence()->orderBy('title')->get();
+        $evidence = $case->evidence()->visibleTo(request()->user(), $case)->orderBy('title')->get();
 
         return view('contabilidad.worksheet', compact('case', 'period', 'sheet', 'cash', 'reconciliations', 'eligible', 'balances', 'evidence'));
     }
@@ -97,7 +98,7 @@ class PeriodoController extends Controller
         $data = $request->validate([
             'account_id' => ['required', 'integer', Rule::exists('accounts', 'id')->where('case_id', $case->id)->whereIn('code', ['1101', '1102', '1104'])],
             'observed' => 'required|regex:/^-?\d{1,13}(?:\.\d{1,2})?$/', 'note' => 'required|string|max:500',
-            'evidence_id' => [$case->scope === 'real' ? 'required' : 'nullable', 'integer', Rule::exists('evidence', 'id')->where('case_id', $case->id)],
+            'evidence_id' => [$case->scope === 'real' ? 'required' : 'nullable', 'integer', Evidence::visibleRule($case, request()->user())],
         ]);
         DB::transaction(function () use ($request, $case, $period, $data) {
             $period = $case->periods()->lockForUpdate()->findOrFail($period);

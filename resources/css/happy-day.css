@@ -1,5 +1,6 @@
 @import './noche.css';
 @import './iconos.css';
+@import './acceso.css';
 :root{--forest:#103d31;--dark:#0a3028;--green:#155b43;--sage:#e4f0e2;--paper:#f7f7f1;--white:#fff;--ink:#172d24;--muted:#52655a;--border:#dce4db;--peach:#f7e6d1;--terra:#844734;--red:#992b3d;--radius:17px;--shadow:0 8px 25px #16382909;--serif:Georgia,'Times New Roman',serif;--sans:'Segoe UI',system-ui,sans-serif}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);font-variant-numeric:tabular-nums}
@@ -80,3 +81,15 @@ details{border-top:1px solid var(--border);padding:6px 0;margin-top:9px}summary{
 
 .table-pair>div{min-width:0}.table-wrap,.panel{min-width:0}.table-wrap code{overflow-wrap:anywhere}
 .brand strong{white-space:nowrap;font-size:clamp(1.19rem,1.55vw,1.5rem)}.table-pair td:first-child{overflow-wrap:anywhere}
+
+.management { display: grid; gap: 1.25rem; min-width: 0; }
+.management > *, .mg-matrix > *, .mg-cards > * { min-width: 0; }
+.mg-cards, .mg-matrix { display: grid; gap: .75rem; }
+.mg-cards { grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
+.mg-cards strong { font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.mg-matrix { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.mg-bar { display: grid; grid-template-columns: 6rem minmax(2rem,1fr) minmax(4rem,auto); align-items: center; gap: .6rem; }
+.mg-bar meter { width: 100%; }
+.management .table-wrap { max-width: 100%; overflow-x: auto; }
+.management nav { display: flex; flex-wrap: wrap; gap: 1rem; }
+@media(max-width: 580px) { .mg-matrix { grid-template-columns: 1fr; } .management .form-row { display: grid; } }
