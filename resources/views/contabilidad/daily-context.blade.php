@@ -23,10 +23,10 @@ $document=$operation?->original ?? $operation;
 </div>
 @if(!$operation->original_id && $operation->settlements->isNotEmpty())
 <h3 class="form-section">Liquidaciones</h3>
-<div class="table-wrap"><table><thead><tr><th>Fecha y concepto</th><th>Estado</th><th class="num">Importe USD</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Fecha y concepto</th><th scope="col">Estado</th><th class="num" scope="col">Importe USD</th></tr></thead><tbody>
 @foreach($operation->settlements as $payment)
 @php $paymentEntry=$payment->movement->entries->firstWhere('reverses_id',null); @endphp
-<tr><th><a href="{{ route('entries.show',[$case,$paymentEntry]) }}">{{ $payment->movement->description }}</a><br><small>{{ $payment->movement->occurred_on->format('d/m/Y') }}</small></th>
+<tr><th scope="row"><a href="{{ route('entries.show',[$case,$paymentEntry]) }}">{{ $payment->movement->description }}</a><br><small>{{ $payment->movement->occurred_on->format('d/m/Y') }}</small></th>
 <td><x-status :value="$paymentEntry->reversal ? 'Revertido' : $paymentEntry->status" /></td><td class="num">{{ number_format((float)$payment->amount,2) }}</td></tr>
 @endforeach
 </tbody></table></div>

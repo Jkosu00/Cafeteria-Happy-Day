@@ -6,8 +6,8 @@
 <header class="page-head"><div><h1>Pedido #{{ $record->id }}</h1><p>{{ $supplier?->name }} · {{ $state }} · Previsto {{ $record->expected_on }}</p></div>
 <a class="btn btn-secondary" href="{{ route('stock.index',$case) }}">Compras e inventario</a></header>
 <section class="panel"><h2>Cantidades del pedido</h2>@if($record->note)<p>{{ $record->note }}</p>@endif
-<div class="table-wrap"><table><thead><tr><th>Artículo</th><th>Presentación</th><th>Pedido</th><th>Aceptado</th><th>Pendiente</th>@can('stockValue',$case)<th>Precio USD</th>@endcan</tr></thead><tbody>
-@foreach($lines as $line)<tr><th>{{ $items[$line->item_id] }}</th><td>{{ $line->unit }}</td><td>{{ $line->quantity }}</td><td>{{ $line->accepted }}</td><td>{{ bcsub($line->quantity,$line->accepted,4) }}</td>@can('stockValue',$case)<td>{{ $money($line->pack_price) }}</td>@endcan</tr>@endforeach
+<div class="table-wrap"><table><thead><tr><th scope="col">Artículo</th><th scope="col">Presentación</th><th scope="col">Pedido</th><th scope="col">Aceptado</th><th scope="col">Pendiente</th>@can('stockValue',$case)<th scope="col">Precio USD</th>@endcan</tr></thead><tbody>
+@foreach($lines as $line)<tr><th scope="row">{{ $items[$line->item_id] }}</th><td>{{ $line->unit }}</td><td>{{ $line->quantity }}</td><td>{{ $line->accepted }}</td><td>{{ bcsub($line->quantity,$line->accepted,4) }}</td>@can('stockValue',$case)<td>{{ $money($line->pack_price) }}</td>@endcan</tr>@endforeach
 </tbody></table></div>
 @can('posManage',$case)
 @if($record->status==='draft')<form action="{{ route('stock.approve',[$case,$record->id]) }}" method="post" data-busy>@csrf<button class="btn btn-primary">Autorizar pedido</button></form>@endif

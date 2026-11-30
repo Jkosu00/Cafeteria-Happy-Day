@@ -18,13 +18,13 @@
 <button class="btn btn-primary"><x-icon name="file-text" /> Guardar informe PDF</button></form>
 @endcan
 </section><section class="panel"><h2>Informes emitidos</h2>
-<div class="table-wrap"><table><thead><tr><th>Informe</th><th>Estado</th><th>Archivo</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Informe</th><th scope="col">Estado</th><th scope="col">Archivo</th></tr></thead><tbody>
 @forelse($reports as $report)
-<tr><th>#{{ $report->id }} · {{ $report->audience==='internal' ? 'Interno' : 'Defensa' }}<br><small>{{ $report->created_at->format('d/m/Y') }} · Corrida #{{ $report->run_id }}</small></th><td><x-status :value="$report->state" />@if($superseded[$report->id]['stale'] ?? false)<br><small class="muted">Revisión anterior</small>@endif @if($replacement=$superseded[$report->id]['later'] ?? null)<br><a href="{{ route('reports.pdf',[$case,$replacement]) }}">Ver revisión #{{ $replacement->id }}</a>@endif</td><td><a href="{{ route('reports.pdf',[$case,$report]) }}">Descargar PDF</a></td></tr>
+<tr><th scope="row">#{{ $report->id }} · {{ $report->audience==='internal' ? 'Interno' : 'Defensa' }}<br><small>{{ $report->created_at->format('d/m/Y') }} · Corrida #{{ $report->run_id }}</small></th><td><x-status :value="$report->state" />@if($superseded[$report->id]['stale'] ?? false)<br><small class="muted">Revisión anterior</small>@endif @if($replacement=$superseded[$report->id]['later'] ?? null)<br><a href="{{ route('reports.pdf',[$case,$replacement]) }}">Ver revisión #{{ $replacement->id }}</a>@endif</td><td><a href="{{ route('reports.pdf',[$case,$report]) }}">Descargar PDF</a></td></tr>
 @empty<tr><td colspan="3">Aún no hay informes emitidos.</td></tr>@endforelse
 </tbody></table></div></section></div>
 <section class="panel"><h2>Verificación cruzada</h2><p class="muted">Diferencia = aplicación − memoria independiente. Ingresa la TIR en puntos porcentuales (por ejemplo, 26.97).</p>
-<div class="table-wrap form-section"><table><thead><tr><th>Opción</th><th>Indicador</th><th>Unidad</th><th class="num">Aplicación</th><th class="num">Manual</th><th class="num">Diferencia</th><th>Estado</th></tr></thead><tbody>
+<div class="table-wrap form-section"><table><thead><tr><th scope="col">Opción</th><th scope="col">Indicador</th><th scope="col">Unidad</th><th class="num" scope="col">Aplicación</th><th class="num" scope="col">Manual</th><th class="num" scope="col">Diferencia</th><th scope="col">Estado</th></tr></thead><tbody>
 @foreach($options as $code=>$name)
 @foreach($currentScores->get($code,[]) as $key=>$metric)
 @php
@@ -34,7 +34,7 @@ $unit=$metric['unit'];
 $control=$controls->get("$code.$key");
 $decimals=$unit==='razón' ? 4 : 2;
 @endphp
-<tr><th>{{ $name }}</th><td><a href="{{ route('investment.compare',[$case,$run]) }}#detalle-{{ $code }}">{{ $label }} · Ver cálculo</a></td><td>{{ $unit }}<br><small>Tolerancia {{ $metric['tolerance'] }}</small></td><td class="num">{{ $score===null ? '—' : number_format($score,$decimals) }}</td>
+<tr><th scope="row">{{ $name }}</th><td><a href="{{ route('investment.compare',[$case,$run]) }}#detalle-{{ $code }}">{{ $label }} · Ver cálculo</a></td><td>{{ $unit }}<br><small>Tolerancia {{ $metric['tolerance'] }}</small></td><td class="num">{{ $score===null ? '—' : number_format($score,$decimals) }}</td>
 <td class="num">{{ $control && !$control->indeterminate ? number_format((float)$control->manual,$decimals) : '—' }}</td><td class="num">{{ $control && !$control->indeterminate ? number_format((float)$control->difference,5) : '—' }}</td>
 <td>@if($control)<x-status :value="$control->within_tolerance ? 'pass' : 'fail'" /> <small>@if(isset($visibleEvidence[$control->evidence_id])) Anexo {{ $control->evidence_id }} · @endif {{ $control->reviewer?->name }} · {{ $control->created_at->format('d/m/Y H:i') }}</small>
 <details><summary>Procedimiento</summary><p>{{ $control->procedure }}</p></details>

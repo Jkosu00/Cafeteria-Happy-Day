@@ -13,7 +13,7 @@ $gallery=[
 @endphp
 <section class="panel"><figure data-gallery='{{ json_encode($gallery, JSON_THROW_ON_ERROR) }}'>
 <img src="{{ asset('identidad/sala-principal.webp') }}" loading="lazy" decoding="async" alt="Sala principal" style="width:100%;height:250px;object-fit:cover;border-radius:10px"><figcaption class="meta" aria-live="polite">Sala principal · GEM, p. 124</figcaption><button type="button" class="btn btn-secondary form-section">Ver otra foto</button></figure></section></div>
-<section class="panel"><h2>Integrantes y responsables</h2><table><thead><tr><th>Integrante</th><th>Carrera</th><th>Responsabilidad</th></tr></thead><tbody>
+<section class="panel"><h2>Integrantes y responsables</h2><table><thead><tr><th scope="col">Integrante</th><th scope="col">Carrera</th><th scope="col">Responsabilidad</th></tr></thead><tbody>
 @forelse($case->team ?? [] as $person)<tr><td>{{ $person['name'] }}</td><td>{{ $person['major'] ?? 'Pendiente' }}</td><td>{{ $person['duty'] ?? 'Pendiente' }}</td></tr>@empty<tr><td colspan="3">Ficha de integrantes pendiente.</td></tr>@endforelse</tbody></table>
 <p class="meta form-section">Adjunta la carta de autorización firmada en <a href="{{ route('evidence.index',$case) }}">Evidencias</a>.</p></section>
 @can('manage',$case)

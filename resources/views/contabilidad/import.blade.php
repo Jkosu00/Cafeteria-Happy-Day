@@ -31,8 +31,8 @@
 <div class="notice notice-error" role="alert"><x-icon name="circle-alert" /><div><strong>Corrige el archivo para confirmar</strong><ul>@foreach($preview['errors'] as $error)<li>{{ $error }}</li>@endforeach</ul></div></div>
 @endif
 @if($preview['movements'])
-<div class="table-wrap"><table><thead><tr><th>Referencia</th><th>Concepto</th><th class="num">Importe USD</th><th>Respaldo</th></tr></thead><tbody>
-@foreach(array_slice($preview['movements'],0,30) as $row)<tr><th>{{ $row['reference'] }}</th><td>{{ $row['description'] }}</td><td class="num">{{ $row['amount'] }}</td><td>{{ $row['evidence_id'] ? 'Anexo '.$row['evidence_id'] : 'Pendiente' }}@if($row['pending_text']) · Por reunir {{ implode(', ',$row['pending_text']) }}@endif</td></tr>@endforeach
+<div class="table-wrap"><table><thead><tr><th scope="col">Referencia</th><th scope="col">Concepto</th><th class="num" scope="col">Importe USD</th><th scope="col">Respaldo</th></tr></thead><tbody>
+@foreach(array_slice($preview['movements'],0,30) as $row)<tr><th scope="row">{{ $row['reference'] }}</th><td>{{ $row['description'] }}</td><td class="num">{{ $row['amount'] }}</td><td>{{ $row['evidence_id'] ? 'Anexo '.$row['evidence_id'] : 'Pendiente' }}@if($row['pending_text']) · Por reunir {{ implode(', ',$row['pending_text']) }}@endif</td></tr>@endforeach
 </tbody></table></div>
 @endif
 @if($selected->state==='preview' && !$preview['errors'] && $period->status==='open' && ($preview['movements'] || $preview['pending'] || $preview['entries']))

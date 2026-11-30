@@ -41,8 +41,8 @@
 </form></details>
 @endforeach</section></div>
 <section class="panel"><h2>Kárdex de la partida</h2>
-<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Referencia</th><th>Movimiento</th><th>Cantidad</th>
-@if($canFinance)<th>Valor USD</th>@endif<th>Nota</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Fecha</th><th scope="col">Referencia</th><th scope="col">Movimiento</th><th scope="col">Cantidad</th>
+@if($canFinance)<th scope="col">Valor USD</th>@endif<th scope="col">Nota</th></tr></thead><tbody>
 @foreach($moves as $move)
 <tr><td>{{ $move->occurred_on }}</td><td>{{ $move->reference }}
 @can('account',$case)

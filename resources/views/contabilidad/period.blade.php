@@ -22,9 +22,9 @@
 <label>Hasta<input type="date" name="to" value="{{ request('to') }}"></label>
 <button class="btn btn-secondary"><x-icon name="filter" /> Filtrar</button>
 </form>
-<div class="table-wrap"><table><thead><tr><th>Número</th><th>Fecha</th><th>Concepto</th><th>Estado</th><th class="num">Líneas</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Número</th><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Estado</th><th class="num" scope="col">Líneas</th></tr></thead><tbody>
 @forelse($entries as $entry)
-<tr><td>{{ $entry->number ? str_pad($entry->number,4,'0',STR_PAD_LEFT) : '—' }}</td><td>{{ $entry->posted_on->format('d/m/Y') }}</td><th><a href="{{ route('entries.show',[$case,$entry,...request()->only(['q','account','from','to','page'])]) }}">{{ $entry->description }}</a><br><small class="muted">{{ \App\Models\Entry::kinds()[$entry->kind] }} @if($entry->movement) · {{ $entry->movement->reference }} @endif</small></th><td><x-status :value="$entry->status" /></td><td class="num">{{ $entry->lines_count }}</td></tr>
+<tr><td>{{ $entry->number ? str_pad($entry->number,4,'0',STR_PAD_LEFT) : '—' }}</td><td>{{ $entry->posted_on->format('d/m/Y') }}</td><th scope="col"><a href="{{ route('entries.show',[$case,$entry,...request()->only(['q','account','from','to','page'])]) }}">{{ $entry->description }}</a><br><small class="muted">{{ \App\Models\Entry::kinds()[$entry->kind] }} @if($entry->movement) · {{ $entry->movement->reference }} @endif</small></th><td><x-status :value="$entry->status" /></td><td class="num">{{ $entry->lines_count }}</td></tr>
 @empty<tr><td colspan="5">Sin movimientos para esta selección.</td></tr>@endforelse
 </tbody></table></div>
 @if($entries->hasPages())<div class="actions form-section">@if($entries->previousPageUrl())<a class="btn btn-secondary" href="{{ $entries->previousPageUrl() }}">Anterior</a>@endif @if($entries->nextPageUrl())<a class="btn btn-secondary" href="{{ $entries->nextPageUrl() }}">Siguiente</a>@endif</div>@endif

@@ -48,9 +48,9 @@ $totalCollect=$receivables->sum(fn($doc)=>(float)$doc->balance());
 </div>
 <div class="hd-home-ledgers">
 <section class="panel"><div class="group-title"><h2>Movimientos recientes</h2>@if($period)<a href="{{ route('periods.show',[$case,$period]) }}">Abrir diario</a>@endif</div>
-<div class="table-wrap"><table class="hd-ledger"><thead><tr><th>Concepto</th><th>Estado</th><th class="num">USD</th></tr></thead><tbody>
+<div class="table-wrap"><table class="hd-ledger"><thead><tr><th scope="col">Concepto</th><th scope="col">Estado</th><th class="num" scope="col">USD</th></tr></thead><tbody>
 @forelse($recent as $entry)
-<tr><th><a href="{{ route('entries.show',[$case,$entry]) }}">{{ $entry->description }}</a><br><small class="muted">{{ $case->scope==='demo' && $period->starts_on->format('Y-m')==='2026-09' ? 'Control mensual académico' : $entry->posted_on->format('d/m') }} @if($entry->movement?->dailyOperation?->party) · {{ $entry->movement->dailyOperation->party }} @endif</small></th>
+<tr><th scope="row"><a href="{{ route('entries.show',[$case,$entry]) }}">{{ $entry->description }}</a><br><small class="muted">{{ $case->scope==='demo' && $period->starts_on->format('Y-m')==='2026-09' ? 'Control mensual académico' : $entry->posted_on->format('d/m') }} @if($entry->movement?->dailyOperation?->party) · {{ $entry->movement->dailyOperation->party }} @endif</small></th>
 <td><x-status :value="$entry->status" /></td><td class="num">{{ $entry->movement ? number_format((float)$entry->movement->amount,2) : '—' }}</td></tr>
 @empty<tr><td colspan="3">Todavía no hay movimientos en este periodo.</td></tr>@endforelse
 </tbody></table></div></section>

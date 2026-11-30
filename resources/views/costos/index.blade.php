@@ -2,9 +2,9 @@
 @section('title','Costos por lote')
 @section('content')
 <header class="page-head"><div><p class="eyebrow">PRODUCCIÓN</p><h1>Costos por lote</h1><p>Consulta el consumo de materiales, el costo por porción y la merma del proceso.</p></div></header>
-<section class="panel"><h2>Lotes registrados</h2><div class="table-wrap"><table><thead><tr><th>Lote</th><th>Receta</th><th>Elaboración</th><th class="num">Porciones aptas</th></tr></thead><tbody>
+<section class="panel"><h2>Lotes registrados</h2><div class="table-wrap"><table><thead><tr><th scope="col">Lote</th><th scope="col">Receta</th><th scope="col">Elaboración</th><th class="num" scope="col">Porciones aptas</th></tr></thead><tbody>
 @forelse($batches as $batch)
-<tr><th><a href="{{ route('costs.show',[$case,$batch]) }}">{{ $batch->code }}</a></th><td>{{ $batch->recipe->name }} · V{{ $batch->recipe->version }}</td><td>{{ $batch->made_on->format('d/m/Y') }}</td><td class="num">{{ $batch->portions }}</td></tr>
+<tr><th scope="row"><a href="{{ route('costs.show',[$case,$batch]) }}">{{ $batch->code }}</a></th><td>{{ $batch->recipe->name }} · V{{ $batch->recipe->version }}</td><td>{{ $batch->made_on->format('d/m/Y') }}</td><td class="num">{{ $batch->portions }}</td></tr>
 @empty<tr><td colspan="4">Todavía no hay lotes en este expediente.</td></tr>@endforelse
 </tbody></table></div></section>
 @can('account',$case)

@@ -1,8 +1,8 @@
 @if($pendingMovements->isNotEmpty())
 <section class="panel"><h2>Movimientos sin asiento</h2>
-<div class="table-wrap"><table><thead><tr><th>Referencia</th><th>Concepto</th><th class="num">Importe USD</th><th>Respaldo</th><th>Acción</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Referencia</th><th scope="col">Concepto</th><th class="num" scope="col">Importe USD</th><th scope="col">Respaldo</th><th scope="col">Acción</th></tr></thead><tbody>
 @foreach($pendingMovements as $movement)
-<tr><th>{{ $movement->reference }}</th><td>{{ $movement->description }}</td><td class="num">{{ number_format((float)$movement->amount,2) }}</td>
+<tr><th scope="row">{{ $movement->reference }}</th><td>{{ $movement->description }}</td><td class="num">{{ number_format((float)$movement->amount,2) }}</td>
 <td>{{ $movement->evidence_id ? 'Anexo '.$movement->evidence_id : 'Pendiente' }}</td>
 <td>@can('account',$case)@if($period->status==='open')<a class="btn btn-secondary" href="{{ route('movements.prepare',[$case,$movement]) }}">Preparar asiento</a>@endif
 @if(in_array($period->status,['open','review'],true))<details><summary>Excluir con motivo</summary>

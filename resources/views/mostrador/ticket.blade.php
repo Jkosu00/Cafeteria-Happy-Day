@@ -9,11 +9,11 @@
 <div class="grid-2">
 <section class="panel"><h2>Comprobante de mostrador</h2><p class="meta">{{ $sale->reference }}</p>
 <p class="notice notice-info">{{ $legend }}</p>
-<div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th class="num">USD</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Producto</th><th scope="col">Cantidad</th><th class="num" scope="col">USD</th></tr></thead><tbody>
 @foreach($lines as $line) @php($detail=json_decode($line->snapshot,true))
-<tr><th>{{ $detail['name'] }} @if($line->discount)<small class="discount-note">Descuento USD {{ $money($line->discount) }}</small>@endif</th><td>{{ rtrim(rtrim($line->quantity,'0'),'.') }} {{ $detail['unit'] }}</td><td class="num">{{ $money($line->total) }}</td></tr>
+<tr><th scope="row">{{ $detail['name'] }} @if($line->discount)<small class="discount-note">Descuento USD {{ $money($line->discount) }}</small>@endif</th><td>{{ rtrim(rtrim($line->quantity,'0'),'.') }} {{ $detail['unit'] }}</td><td class="num">{{ $money($line->total) }}</td></tr>
 @endforeach
-</tbody><tfoot><tr><th>Total</th><td></td><th class="num">{{ $money($sale->total) }}</th></tr></tfoot></table></div>
+</tbody><tfoot><tr><th scope="row">Total</th><td></td><th scope="col" class="num">{{ $money($sale->total) }}</th></tr></tfoot></table></div>
 <p>Base USD {{ $money($sale->subtotal) }} · Impuesto del comprobante USD {{ $money($sale->tax) }}</p>
 @can('posInspect',$case)
 @can('bookRead',$case)<a href="{{ route('entries.show',[$case,$sale->entry_id]) }}">Ver asiento</a>@endcan

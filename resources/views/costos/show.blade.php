@@ -12,9 +12,9 @@
 <section class="panel"><h2>Composición del costo</h2>
 @if($batch->evidence)<p class="meta">Base del lote · <a href="{{ route('evidence.download',[$case,$batch->evidence]) }}">Anexo {{ $batch->evidence->id }}</a></p>@endif
 @if($batch->note)<p class="muted">{{ $batch->note }}</p>@endif
-<div class="table-wrap"><table><thead><tr><th>Rubro</th><th>Consumo</th><th class="num">Costo unitario USD</th><th class="num">Total USD</th><th>Soporte</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Rubro</th><th scope="col">Consumo</th><th class="num" scope="col">Costo unitario USD</th><th class="num" scope="col">Total USD</th><th scope="col">Soporte</th></tr></thead><tbody>
 @forelse($batch->lines as $line)
-<tr><th>{{ $line->concept }}<br><small class="muted">{{ \App\Models\BatchLine::categories()[$line->category] }} · {{ $line->fixed ? 'Fijo' : 'Variable' }} · {{ $line->avoidable ? 'Evitable' : 'No evitable' }}</small></th><td>{{ $line->quantity+0 }} {{ $line->unit }}</td><td class="num">{{ number_format((float)$line->unit_cost,4) }}</td><td class="num">{{ number_format($line->quantity*$line->unit_cost,2) }}</td><td>@if($line->evidence)<a href="{{ route('evidence.download',[$case,$line->evidence]) }}">Anexo {{ $line->evidence->id }}</a>@else — @endif</td></tr>
+<tr><th scope="row">{{ $line->concept }}<br><small class="muted">{{ \App\Models\BatchLine::categories()[$line->category] }} · {{ $line->fixed ? 'Fijo' : 'Variable' }} · {{ $line->avoidable ? 'Evitable' : 'No evitable' }}</small></th><td>{{ $line->quantity+0 }} {{ $line->unit }}</td><td class="num">{{ number_format((float)$line->unit_cost,4) }}</td><td class="num">{{ number_format($line->quantity*$line->unit_cost,2) }}</td><td>@if($line->evidence)<a href="{{ route('evidence.download',[$case,$line->evidence]) }}">Anexo {{ $line->evidence->id }}</a>@else — @endif</td></tr>
 @empty<tr><td colspan="5">Agrega los consumos para calcular el costo.</td></tr>@endforelse
 </tbody></table></div>
 <div class="totals"><span>Sin empaque <strong>{{ $money($stats['withoutPackage']) }}</strong></span><span>Para llevar <strong>{{ $stats['packageUnits'] ? $money($stats['withPackage']) : 'Sin empaques' }}</strong></span><span>En proceso <strong>{{ $money($stats['wip']) }}</strong></span><span>Pérdida anormal <strong>{{ $money($stats['abnormalCost']) }}</strong></span></div>
@@ -33,13 +33,13 @@
 </section>
 <section class="panel"><h2>Bitácora y pérdidas</h2><p class="muted">La merma vinculada al almacenamiento puede respaldar el ahorro incremental de la capacidad dedicada.</p>
 <div class="totals"><span>Descarte <strong>{{ $stats['lossKg'] }} kg</strong></span><span>Atribuible a almacenamiento <strong>{{ $stats['storageKg'] }} kg</strong></span><span>Costo evitable atribuible <strong>{{ $money($stats['storageCost']) }}</strong></span></div>
-<div class="table-wrap"><table><thead><tr><th>Etapa</th><th class="num">Programados</th><th class="num">Realizados</th><th class="num">Cobertura</th></tr></thead><tbody>
-@foreach($stats['coverageByStage'] as $key=>$row)<tr><th>{{ \App\Models\Batch::stages()[$key] }}</th><td class="num">{{ $row['planned'] }}</td><td class="num">{{ $row['performed'] }}</td><td class="num">{{ $row['planned'] ? number_format($row['covered']/$row['planned']*100,0).' %' : 'Sin base' }}</td></tr>@endforeach
+<div class="table-wrap"><table><thead><tr><th scope="col">Etapa</th><th class="num" scope="col">Programados</th><th class="num" scope="col">Realizados</th><th class="num" scope="col">Cobertura</th></tr></thead><tbody>
+@foreach($stats['coverageByStage'] as $key=>$row)<tr><th scope="row">{{ \App\Models\Batch::stages()[$key] }}</th><td class="num">{{ $row['planned'] }}</td><td class="num">{{ $row['performed'] }}</td><td class="num">{{ $row['planned'] ? number_format($row['covered']/$row['planned']*100,0).' %' : 'Sin base' }}</td></tr>@endforeach
 </tbody></table></div>
 @php $eventTypes=['reading'=>'Lectura','deviation'=>'Desviación','loss'=>'Descarte','no_incident'=>'Turno sin incidente']; @endphp
-<details><summary>Consultar eventos y correcciones</summary><div class="table-wrap"><table><thead><tr><th>Referencia y fecha</th><th>Etapa</th><th>Registro</th><th>Responsable</th></tr></thead><tbody>
+<details><summary>Consultar eventos y correcciones</summary><div class="table-wrap"><table><thead><tr><th scope="col">Referencia y fecha</th><th scope="col">Etapa</th><th scope="col">Registro</th><th scope="col">Responsable</th></tr></thead><tbody>
 @forelse($batch->events as $event)
-<tr><th>{{ $event->event_key }}<br><small>{{ $event->observed_at->format('d/m/Y H:i') }}</small></th><td>{{ \App\Models\Batch::stages()[$event->stage] }}</td><td>{{ $eventTypes[$event->kind] }} · {{ $event->value }} {{ $event->unit }} {{ $event->instrument }}
+<tr><th scope="row">{{ $event->event_key }}<br><small>{{ $event->observed_at->format('d/m/Y H:i') }}</small></th><td>{{ \App\Models\Batch::stages()[$event->stage] }}</td><td>{{ $eventTypes[$event->kind] }} · {{ $event->value }} {{ $event->unit }} {{ $event->instrument }}
 @if($event->loss) · {{ $event->loss->kg+0 }} kg: {{ $event->loss->cause }} @endif
 @if($event->note)<br>{{ $event->note }}@endif
 @if(!$stats['events']->contains('id',$event->id))<br><x-status value="Sustituido" />@endif

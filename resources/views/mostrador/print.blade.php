@@ -13,9 +13,9 @@ h1{font-size:18px} h2{font-size:13px} table{width:100%;border-collapse:collapse}
 @php($receiver=json_decode($doc->payload,true)['receiver'])
 @if($receiver)<p>Receptor ficticio · {{ $receiver['name'] }} · {{ $receiver['registration'] }}<br>{{ $receiver['activity'] }} · {{ $receiver['address'] }}</p>@endif
 @endif
-<table><thead><tr><th>Producto</th><th>Cant.</th><th class="num">USD</th></tr></thead><tbody>
-@foreach($lines as $line)<tr><th>{{ json_decode($line->snapshot,true)['name'] }}</th><td>{{ rtrim(rtrim($line->quantity,'0'),'.') }}</td><td class="num">{{ $money($line->total) }}</td></tr>@endforeach
-</tbody><tfoot><tr><th>Total</th><td></td><th class="num">{{ $money($sale->total) }}</th></tr></tfoot></table>
+<table><thead><tr><th scope="col">Producto</th><th scope="col">Cant.</th><th class="num" scope="col">USD</th></tr></thead><tbody>
+@foreach($lines as $line)<tr><th scope="row">{{ json_decode($line->snapshot,true)['name'] }}</th><td>{{ rtrim(rtrim($line->quantity,'0'),'.') }}</td><td class="num">{{ $money($line->total) }}</td></tr>@endforeach
+</tbody><tfoot><tr><th scope="row">Total</th><td></td><th scope="col" class="num">{{ $money($sale->total) }}</th></tr></tfoot></table>
 <p>Base USD {{ $money($sale->subtotal) }} · IVA USD {{ $money($sale->tax) }}</p>
 @foreach($tenders as $payment)<p>{{ $methods[$payment->method] }} · USD {{ $money($payment->applied) }} @if($payment->method==='cash') · Vuelto USD {{ $money($payment->change) }} @endif</p>@endforeach
 @foreach($returns as $return)<p>Devolución relacionada #{{ $return->id }} · USD {{ $money($return->amount) }}</p>@endforeach

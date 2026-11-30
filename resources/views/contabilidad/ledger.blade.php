@@ -12,7 +12,7 @@
 @foreach($ledger['rows']->filter(fn($row)=>(float)$row['line']->{$side}>0) as $row)
 <tr><td><a href="{{ route('entries.show',[$case,$row['line']->entry]) }}">{{ $row['line']->entry->description }}</a></td><td class="num">{{ number_format((float)$row['line']->{$side},2) }}</td></tr>
 @endforeach
-</tbody><tfoot><tr><th>Total</th><th class="num">{{ number_format((float)$ledger[$side],2) }}</th></tr></tfoot></table></div></div>
+</tbody><tfoot><tr><th scope="row">Total</th><th scope="col" class="num">{{ number_format((float)$ledger[$side],2) }}</th></tr></tfoot></table></div></div>
 @endforeach
 </div>
 <div class="totals"><span>Saldo anterior USD <strong>{{ number_format((float)$ledger['opening'],2) }}</strong></span><span>Saldo final USD <strong>{{ number_format((float)$ledger['balance'],2) }}</strong></span>
@@ -20,10 +20,10 @@
 @if($ledger['rows']->isEmpty())<p class="empty">{{ $case->scope==='real' && $period->status!=='closed' && !$period->entries()->where('status','published')->exists() ? 'Pendiente de registrar los saldos y movimientos del periodo.' : 'Sin movimientos publicados en esta cuenta.' }}</p>@endif
 </section>
 @if($ledger['rows']->isNotEmpty())
-<section class="panel"><h2>Movimientos y contrapartidas</h2><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Asiento</th><th>Contrapartida</th><th class="num">Saldo acumulado USD</th></tr></thead><tbody>
+<section class="panel"><h2>Movimientos y contrapartidas</h2><div class="table-wrap"><table><thead><tr><th scope="col">Fecha</th><th scope="col">Asiento</th><th scope="col">Contrapartida</th><th class="num" scope="col">Saldo acumulado USD</th></tr></thead><tbody>
 @foreach($ledger['rows'] as $row)
 @php $line=$row['line']; @endphp
-<tr><td>{{ $line->entry->posted_on->format('d/m/Y') }}</td><th><a href="{{ route('entries.show',[$case,$line->entry]) }}">#{{ $line->entry->number }} · {{ $line->entry->description }}</a></th><td>{{ $line->entry->lines->where('account_id','!=',$account->id)->map(fn($item)=>$item->account->name)->unique()->implode(', ') }}</td><td class="num">{{ number_format((float)$row['balance'],2) }}</td></tr>
+<tr><td>{{ $line->entry->posted_on->format('d/m/Y') }}</td><th scope="col"><a href="{{ route('entries.show',[$case,$line->entry]) }}">#{{ $line->entry->number }} · {{ $line->entry->description }}</a></th><td>{{ $line->entry->lines->where('account_id','!=',$account->id)->map(fn($item)=>$item->account->name)->unique()->implode(', ') }}</td><td class="num">{{ number_format((float)$row['balance'],2) }}</td></tr>
 @endforeach
 </tbody></table></div></section>
 @endif

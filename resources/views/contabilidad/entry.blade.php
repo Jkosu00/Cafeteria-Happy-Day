@@ -7,10 +7,10 @@
 @isset($origin)<p class="action-line"><a class="btn btn-secondary" href="{{ route($origin['route'],[$case,$origin['id']]) }}">{{ $origin['label'] }}</a></p>@endisset
 <section class="panel">
 <h2>Partida doble</h2>
-<div class="table-wrap"><table><thead><tr><th>Cuenta</th><th class="num">Debe USD</th><th class="num">Haber USD</th></tr></thead><tbody>
-@foreach($entry->lines as $line)<tr><th>@if($entry->status==='published')<a href="{{ route('periods.ledger',[$case,$period,'account'=>$line->account_id]) }}">{{ $line->account->label() }}</a>@else{{ $line->account->label() }}@endif</th>
+<div class="table-wrap"><table><thead><tr><th scope="col">Cuenta</th><th class="num" scope="col">Debe USD</th><th class="num" scope="col">Haber USD</th></tr></thead><tbody>
+@foreach($entry->lines as $line)<tr><th scope="row">@if($entry->status==='published')<a href="{{ route('periods.ledger',[$case,$period,'account'=>$line->account_id]) }}">{{ $line->account->label() }}</a>@else{{ $line->account->label() }}@endif</th>
 <td class="num">{{ number_format((float)$line->debit,2) }}</td><td class="num">{{ number_format((float)$line->credit,2) }}</td></tr>@endforeach
-</tbody><tfoot><tr><th>Totales</th><th class="num">{{ number_format((float)$totals['debit'],2) }}</th><th class="num">{{ number_format((float)$totals['credit'],2) }}</th></tr></tfoot></table></div>
+</tbody><tfoot><tr><th scope="row">Totales</th><th scope="col" class="num">{{ number_format((float)$totals['debit'],2) }}</th><th scope="col" class="num">{{ number_format((float)$totals['credit'],2) }}</th></tr></tfoot></table></div>
 <div class="totals"><strong>Diferencia USD {{ $totals['difference'] }}</strong>
 @if(bccomp($totals['difference'],'0',2)!==0)<span class="badge badge-bad"><x-icon name="circle-alert" /> Descuadrado</span>@endif</div>
 @if($entry->movement)<p class="meta">Movimiento {{ $entry->movement->reference }} @if($entry->movement->evidence && $files->contains('id', $entry->movement->evidence->id)) · <a href="{{ route('evidence.download',[$case,$entry->movement->evidence]) }}">Descargar evidencia</a>@endif</p>@endif

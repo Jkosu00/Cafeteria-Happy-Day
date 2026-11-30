@@ -35,10 +35,10 @@ $composition=collect(['Electricidad'=>'electricity','Mantenimiento'=>'maintenanc
 @endif
 @if($score['breakdown']['measurement'])<p>Merma de línea base {{ $number(100*$score['breakdown']['measurement']['baseline']) }} % · piloto {{ $number(100*$score['breakdown']['measurement']['pilot']) }} %.</p>@endif
 <details><summary>Ver flujo anual y cálculo de indicadores</summary>
-<div class="table-wrap"><table><thead><tr><th>Año</th><th class="num">Beneficio USD</th><th class="num">Costo USD</th><th class="num">Flujo neto USD</th><th class="num">P/F</th><th class="num">Valor presente USD</th><th class="num">Base fiscal USD</th><th class="num">Impuesto USD</th><th class="num">Flujo fiscal USD</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Año</th><th class="num" scope="col">Beneficio USD</th><th class="num" scope="col">Costo USD</th><th class="num" scope="col">Flujo neto USD</th><th class="num" scope="col">P/F</th><th class="num" scope="col">Valor presente USD</th><th class="num" scope="col">Base fiscal USD</th><th class="num" scope="col">Impuesto USD</th><th class="num" scope="col">Flujo fiscal USD</th></tr></thead><tbody>
 @foreach($rows as $row)
 @php $v=$row->data; @endphp
-<tr><th>{{ $v['year'] }}</th>@foreach(['benefits','cost','net','factor','present','taxable','tax','after_net'] as $col)<td class="num">{{ $v[$col]===null ? '—' : $number($v[$col],$col==='factor' ? 8 : 2) }}</td>@endforeach</tr>
+<tr><th scope="row">{{ $v['year'] }}</th>@foreach(['benefits','cost','net','factor','present','taxable','tax','after_net'] as $col)<td class="num">{{ $v[$col]===null ? '—' : $number($v[$col],$col==='factor' ? 8 : 2) }}</td>@endforeach</tr>
 @endforeach
 </tbody></table></div>
 <div class="form-section"><p>VPN = Σ flujo neto × P/F = <strong>{{ $currency($score['before']['vpn']) }}</strong>.</p>
@@ -55,24 +55,24 @@ $composition=collect(['Electricidad'=>'electricity','Mantenimiento'=>'maintenanc
 @foreach(['straight'=>'Línea recta','digits'=>'Suma de dígitos'] as $method=>$label)
 @foreach($score['assetSchedules'][$method]['schedules'] ?? [] as $series)
 <div class="table-wrap"><table><caption>{{ $series['name'] }} · {{ $label }}</caption>
-<thead><tr><th>Año</th><th>Libro inicial</th><th>Cuota</th><th>Acumulada</th><th>Libro final</th></tr></thead>
-<tbody>@foreach($series['rows'] as $row)<tr><th>{{ $row['year'] }}</th>@foreach(['opening','depreciation','accumulated','closing'] as $key)<td class="num">{{ $number($row[$key]) }}</td>@endforeach</tr>@endforeach</tbody>
+<thead><tr><th scope="col">Año</th><th scope="col">Libro inicial</th><th scope="col">Cuota</th><th scope="col">Acumulada</th><th scope="col">Libro final</th></tr></thead>
+<tbody>@foreach($series['rows'] as $row)<tr><th scope="row">{{ $row['year'] }}</th>@foreach(['opening','depreciation','accumulated','closing'] as $key)<td class="num">{{ $number($row[$key]) }}</td>@endforeach</tr>@endforeach</tbody>
 </table></div>@endforeach @endforeach
 </details>
 @endif
 @if($score['straight'])
 <details><summary>Depreciación por dos métodos</summary>
-<div class="table-wrap"><table><thead><tr><th>Método</th><th>Año</th><th class="num">Libro inicial USD</th><th class="num">Cuota USD</th><th class="num">Acumulada USD</th><th class="num">Libro final USD</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Método</th><th scope="col">Año</th><th class="num" scope="col">Libro inicial USD</th><th class="num" scope="col">Cuota USD</th><th class="num" scope="col">Acumulada USD</th><th class="num" scope="col">Libro final USD</th></tr></thead><tbody>
 @foreach(['straight'=>'Línea recta','digits'=>'Suma de dígitos'] as $key=>$label)@foreach($score[$key] as $v)
-<tr><th>{{ $label }}</th><td>{{ $v['year'] }}</td>@foreach(['opening','depreciation','accumulated','closing'] as $col)<td class="num">{{ $number($v[$col]) }}</td>@endforeach</tr>
+<tr><th scope="row">{{ $label }}</th><td>{{ $v['year'] }}</td>@foreach(['opening','depreciation','accumulated','closing'] as $col)<td class="num">{{ $number($v[$col]) }}</td>@endforeach</tr>
 @endforeach @endforeach
 </tbody></table></div></details>
 @endif
 <details><summary>Factibilidad y fuentes de esta versión</summary>
-<div class="table-wrap"><table><thead><tr><th>Criterio</th><th>Estado</th><th>Respaldo</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Criterio</th><th scope="col">Estado</th><th scope="col">Respaldo</th></tr></thead><tbody>
 @foreach(\App\Models\Alternative::criteria() as $key=>$label)
 @php $check=$alt['checks'][$key] ?? null; @endphp
-<tr><th>{{ $label }}</th><td><x-status :value="$check['state'] ?? 'pending'" /></td><td>{{ $check['note'] ?? 'Por documentar' }} @if(isset($visibleEvidence[$check['evidence']['id'] ?? 0])) · Anexo {{ $check['evidence']['id'] }}@endif</td></tr>
+<tr><th scope="row">{{ $label }}</th><td><x-status :value="$check['state'] ?? 'pending'" /></td><td>{{ $check['note'] ?? 'Por documentar' }} @if(isset($visibleEvidence[$check['evidence']['id'] ?? 0])) · Anexo {{ $check['evidence']['id'] }}@endif</td></tr>
 @endforeach
 </tbody></table></div>
 @if($alt['batch'])

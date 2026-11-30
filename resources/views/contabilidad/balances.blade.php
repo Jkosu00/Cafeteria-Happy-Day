@@ -9,14 +9,14 @@
 <label>Tipo<select name="tipo"><option value="">Todos</option><option value="pay" @selected(request('tipo')==='pay')>Por pagar</option><option value="collect" @selected(request('tipo')==='collect')>Por cobrar</option></select></label>
 <label>Estado<select name="estado">@foreach(['open'=>'Pendientes','late'=>'Vencidos','paid'=>'Liquidados','all'=>'Todos'] as $key=>$label)<option value="{{ $key }}" @selected(request('estado','open')===$key)>{{ $label }}</option>@endforeach</select></label>
 <button class="btn btn-secondary">Filtrar</button></form>
-<div class="table-wrap"><table class="hd-ledger"><thead><tr><th>Documento</th><th>Vence</th><th>Tipo</th><th class="num">Original USD</th><th class="num">Saldo USD</th><th>Acción</th></tr></thead><tbody>
+<div class="table-wrap"><table class="hd-ledger"><thead><tr><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col">Tipo</th><th class="num" scope="col">Original USD</th><th class="num" scope="col">Saldo USD</th><th scope="col">Acción</th></tr></thead><tbody>
 @forelse($items as $item)
 @php
 $entry=$item->movement->entries->firstWhere('reverses_id',null);
 $balance=$item->balance();
 $isCollection=$item->kind==='sale';
 @endphp
-<tr><th><a href="{{ route('entries.show',[$case,$entry,'origen'=>'saldos',...request()->only(['q','tipo','estado','page'])]) }}">{{ $item->party }}</a><br><small class="muted">{{ $item->movement->description }}</small></th><td>{{ $item->due_on->format('d/m/Y') }}<br>@if((float)$balance>0 && $item->due_on->lt(today()))<span class="badge badge-bad">Vencido</span>@endif</td>
+<tr><th scope="row"><a href="{{ route('entries.show',[$case,$entry,'origen'=>'saldos',...request()->only(['q','tipo','estado','page'])]) }}">{{ $item->party }}</a><br><small class="muted">{{ $item->movement->description }}</small></th><td>{{ $item->due_on->format('d/m/Y') }}<br>@if((float)$balance>0 && $item->due_on->lt(today()))<span class="badge badge-bad">Vencido</span>@endif</td>
 <td>{{ $isCollection ? 'Por cobrar' : 'Por pagar' }}</td><td class="num">{{ number_format((float)$item->amount,2) }}</td><td class="num"><strong>{{ number_format((float)$balance,2) }}</strong></td>
 <td>@can('operate',$case)@if((float)$balance>0)<a href="{{ route('daily.form',[$case,'tipo'=>$isCollection ? 'collect' : 'pay','documento'=>$item->id]) }}">{{ $isCollection ? 'Registrar cobro' : 'Pagar factura' }}</a>@else Liquidado @endif @endcan</td></tr>
 @empty<tr><td colspan="6">No hay documentos para esos filtros.</td></tr>@endforelse

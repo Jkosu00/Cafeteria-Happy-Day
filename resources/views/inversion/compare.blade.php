@@ -71,7 +71,7 @@ $focusThreshold=$firstDelta['monthly'] ?? ($criterion==='vpn_after' ? ($focusSco
 </div>
 
 <section class="panel hd-comparison-table" id="opciones"><div class="group-title"><h2>Cuánto cuesta cada opción</h2><span class="meta">{{ $graphLabel }}</span></div>
-<div class="table-wrap"><table class="sticky-first"><caption class="meta">Horizonte común · importes incrementales del escenario</caption><thead><tr><th>Alternativa</th><th class="num">Inicio USD</th><th class="num">Ahorro mínimo USD/mes</th><th class="num">CAUE USD/año</th><th class="num">VPN USD</th><th class="num">VPN fiscal USD</th><th class="num">TIR %</th><th class="num">B/C</th></tr></thead><tbody>
+<div class="table-wrap"><table class="sticky-first"><caption class="meta">Horizonte común · importes incrementales del escenario</caption><thead><tr><th scope="col">Alternativa</th><th class="num" scope="col">Inicio USD</th><th class="num" scope="col">Ahorro mínimo USD/mes</th><th class="num" scope="col">CAUE USD/año</th><th class="num" scope="col">VPN USD</th><th class="num" scope="col">VPN fiscal USD</th><th class="num" scope="col">TIR %</th><th class="num" scope="col">B/C</th></tr></thead><tbody>
 @foreach($codes as $code)
 @php
 $option=$snapshot['alternatives'][$code]; $score=$indicators[$code]->data; $before=$score['before']; $cost=$score['cost'] ?? $before;
@@ -82,7 +82,7 @@ $savingsSource=$option['savings'] ?? [];
 $avoidablePrice=$savingsSource['avoidable_price'] ?? null;
 $thresholdKg=$threshold!==null && $avoidablePrice>0 && !empty($savingsSource['evidence']) ? $threshold/$avoidablePrice : null;
 @endphp
-<tr><th><a href="#detalle-{{ $code }}">{{ $option['name'] }}</a>@if($code===$reference)<br><small class="muted">Referencia</small>@endif</th>
+<tr><th scope="row"><a href="#detalle-{{ $code }}">{{ $option['name'] }}</a>@if($code===$reference)<br><small class="muted">Referencia</small>@endif</th>
 <td class="num">{{ $number($initial) }} @if($score['breakdown']['initial']===null && $initial!==null)<small>estimado</small>@elseif(($option['fields']['investment']['nature'] ?? '')==='estimated' && $initial!==null && $before===null)<small>estimado</small>@endif</td>
 <td class="num">{{ $number($threshold) }} @if($thresholdKg!==null)<br><small title="Ahorro mínimo dividido por el costo evitable por kilogramo">{{ $number($thresholdKg,3) }} kg/mes</small>@endif</td><td class="num">{{ $number($cost['caue'] ?? null) }}</td>
 <td class="num">{{ $number($before['vpn'] ?? null) }}</td><td class="num">{{ $number($score['after']['vpn'] ?? null) }}</td>
@@ -99,7 +99,7 @@ $thresholdKg=$threshold!==null && $avoidablePrice>0 && !empty($savingsSource['ev
 @php [$higher,$lower]=$increment['direction']===1 ? [$delta['target'],$delta['base']] : [$delta['base'],$delta['target']]; @endphp
 <details><summary>{{ $label($higher) }} − {{ $label($lower) }} · {{ $title }}</summary>
 <p>ΔVPN USD {{ $number($increment['vpn']) }} · TIR incremental {{ $increment['tir']===null ? $increment['status'] : $number($increment['tir']).' %' }} · TMAR {{ $number($increment['tmar']) }} %</p>
-<div class="table-wrap"><table><thead><tr><th>Año</th><th class="num">Flujo diferencial USD</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Año</th><th class="num" scope="col">Flujo diferencial USD</th></tr></thead><tbody>
 @foreach($increment['flows'] as $year=>$flow)<tr><th scope="row">{{ $year }}</th><td class="num">{{ $number($flow) }}</td></tr>@endforeach
 </tbody></table></div></details>
 @endforeach
@@ -107,9 +107,9 @@ $thresholdKg=$threshold!==null && $avoidablePrice>0 && !empty($savingsSource['ev
 </details>
 @endif
 @if($basisDeltas->isNotEmpty())
-<details><summary>Ver diferencias frente a {{ $label($reference) }}</summary><div class="table-wrap"><table><thead><tr><th>Opción</th><th class="num">Desembolso adicional USD</th><th class="num">{{ $criterion==='cost' ? 'Diferencia de costo anual USD' : 'ΔVPN USD' }}</th><th class="num">Ahorro mensual para igualar</th></tr></thead><tbody>
+<details><summary>Ver diferencias frente a {{ $label($reference) }}</summary><div class="table-wrap"><table><thead><tr><th scope="col">Opción</th><th class="num" scope="col">Desembolso adicional USD</th><th class="num" scope="col">{{ $criterion==='cost' ? 'Diferencia de costo anual USD' : 'ΔVPN USD' }}</th><th class="num" scope="col">Ahorro mensual para igualar</th></tr></thead><tbody>
 @foreach($basisDeltas as $delta)
-<tr><th>{{ $label($delta['target']) }}</th><td class="num">{{ $number($delta['initial']) }}</td><td class="num">{{ $number($delta['difference']) }}</td><td class="num">{{ $number($delta['monthly'] ?? null) }}</td></tr>
+<tr><th scope="row">{{ $label($delta['target']) }}</th><td class="num">{{ $number($delta['initial']) }}</td><td class="num">{{ $number($delta['difference']) }}</td><td class="num">{{ $number($delta['monthly'] ?? null) }}</td></tr>
 @endforeach</tbody></table></div></details>
 @endif
 </section>

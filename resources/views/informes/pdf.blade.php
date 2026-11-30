@@ -24,9 +24,9 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 @if($source['accounting'])
 @php $book=$source['accounting']; @endphp
 <p>{{ ucfirst($book['period']) }} · Revisión {{ $book['revision'] }} · {{ $book['entries'] }} asientos publicados.</p>
-<table><thead><tr><th>Concepto</th><th class="num">USD</th></tr></thead><tbody>
-@foreach(['income'=>'Ingresos','expenses'=>'Costos y gastos','result'=>'Resultado','assets'=>'Activo','liabilities'=>'Pasivo','equity'=>'Patrimonio','difference'=>'Diferencia de balance'] as $key=>$label)<tr><th>{{ $label }}</th><td class="num">{{ $money($book[$key]) }}</td></tr>@endforeach
-@foreach(['opening'=>'Caja inicial','operation'=>'Flujo de operación','investment'=>'Flujo de inversión','finance'=>'Flujo de financiación','closing'=>'Caja final'] as $key=>$label)<tr><th>{{ $label }}</th><td class="num">{{ $money($book['cash'][$key]) }}</td></tr>@endforeach
+<table><thead><tr><th scope="col">Concepto</th><th class="num" scope="col">USD</th></tr></thead><tbody>
+@foreach(['income'=>'Ingresos','expenses'=>'Costos y gastos','result'=>'Resultado','assets'=>'Activo','liabilities'=>'Pasivo','equity'=>'Patrimonio','difference'=>'Diferencia de balance'] as $key=>$label)<tr><th scope="row">{{ $label }}</th><td class="num">{{ $money($book[$key]) }}</td></tr>@endforeach
+@foreach(['opening'=>'Caja inicial','operation'=>'Flujo de operación','investment'=>'Flujo de inversión','finance'=>'Flujo de financiación','closing'=>'Caja final'] as $key=>$label)<tr><th scope="row">{{ $label }}</th><td class="num">{{ $money($book['cash'][$key]) }}</td></tr>@endforeach
 </tbody></table>
 @else<p>Base contable cerrada pendiente.</p>@endif
 <h3>Costo de producción</h3>
@@ -44,10 +44,10 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 <div class="break"></div><h2>3. Proyección y comparación económica</h2>
 <p><strong>{{ $data['comparison']['criterionLabel'] ?? 'Mayor VPN antes de impuestos' }}</strong> · Referencia {{ $optionName($ref) }}</p>
 <p>{{ $settings['name'] }} · {{ $settings['years'] }} años · TMAR {{ $money($settings['rate']*100) }} % · Perspectiva {{ $settings['perspective']==='cash' ? 'caja' : 'económica' }}.</p>
-<table><thead><tr><th>Alternativa</th><th class="num">VPN USD</th><th class="num">TIR %</th><th class="num">CAUE USD</th><th class="num">B/C</th><th class="num">VPN fiscal USD</th></tr></thead><tbody>
+<table><thead><tr><th scope="col">Alternativa</th><th class="num" scope="col">VPN USD</th><th class="num" scope="col">TIR %</th><th class="num" scope="col">CAUE USD</th><th class="num" scope="col">B/C</th><th class="num" scope="col">VPN fiscal USD</th></tr></thead><tbody>
 @foreach($codes as $code)
 @php $metrics=$data['indicators'][$code]; @endphp
-<tr><th>{{ $optionName($code) }}</th>@foreach(['vpn','tir','caue','bc'] as $metric)<td class="num">{{ isset($metrics['before'][$metric]) || ($metric==='caue' && isset($metrics['cost']['caue'])) ? number_format($metric==='caue' ? ($metrics['cost']['caue'] ?? $metrics['before']['caue']) : $metrics['before'][$metric],$metric==='bc' ? 3 : 2) : ($metrics['before']===null ? 'Pendiente' : 'Indeterminado') }}</td>@endforeach<td class="num">{{ $money($metrics['after']['vpn'] ?? null) }}</td></tr>
+<tr><th scope="row">{{ $optionName($code) }}</th>@foreach(['vpn','tir','caue','bc'] as $metric)<td class="num">{{ isset($metrics['before'][$metric]) || ($metric==='caue' && isset($metrics['cost']['caue'])) ? number_format($metric==='caue' ? ($metrics['cost']['caue'] ?? $metrics['before']['caue']) : $metrics['before'][$metric],$metric==='bc' ? 3 : 2) : ($metrics['before']===null ? 'Pendiente' : 'Indeterminado') }}</td>@endforeach<td class="num">{{ $money($metrics['after']['vpn'] ?? null) }}</td></tr>
 @endforeach
 </tbody></table>
 <p>VPN = suma de flujos descontados con P/F. CAUE = costo presente neto anualizado con A/P. B/C = valor presente de beneficios dividido entre costos. TIR = tasa que lleva el VPN a cero cuando el flujo es convencional.</p>
@@ -64,13 +64,13 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 @if($retirement=$result['terminal'] ?? null)<p>Salida neta USD {{ $money($retirement['net']) }} · Valor fiscal USD {{ $money($retirement['book']) }} · Impuesto terminal USD {{ $money($retirement['tax']) }}. @if($retirement['academic']) Hipótesis académica. @endif</p>@endif
 @if($result['missing'])<p>Datos pendientes: {{ implode(' · ',array_column($result['missing'],'label')) }}.</p>@endif
 @if(isset($data['annual'][$code]))
-<table><thead><tr><th>Año</th><th class="num">Beneficio</th><th class="num">Costo</th><th class="num">Flujo</th><th class="num">P/F</th><th class="num">VP</th><th class="num">Impuesto</th><th class="num">Flujo fiscal</th></tr></thead><tbody>
-@foreach($data['annual'][$code] as $row)<tr><th>{{ $row['year'] }}</th>@foreach(['benefits','cost','net','factor','present','tax','after_net'] as $key)<td class="num">{{ $row[$key]===null ? '—' : number_format((float)$row[$key],$key==='factor' ? 8 : 2) }}</td>@endforeach</tr>@endforeach
+<table><thead><tr><th scope="col">Año</th><th class="num" scope="col">Beneficio</th><th class="num" scope="col">Costo</th><th class="num" scope="col">Flujo</th><th class="num" scope="col">P/F</th><th class="num" scope="col">VP</th><th class="num" scope="col">Impuesto</th><th class="num" scope="col">Flujo fiscal</th></tr></thead><tbody>
+@foreach($data['annual'][$code] as $row)<tr><th scope="row">{{ $row['year'] }}</th>@foreach(['benefits','cost','net','factor','present','tax','after_net'] as $key)<td class="num">{{ $row[$key]===null ? '—' : number_format((float)$row[$key],$key==='factor' ? 8 : 2) }}</td>@endforeach</tr>@endforeach
 </tbody></table>
 @endif
 @if($result['straight'] && !($alternative['zero_baseline'] ?? $code===$ref))
-<table><thead><tr><th>Cuadro</th><th>Año</th><th class="num">Libro inicial</th><th class="num">Cuota</th><th class="num">Acumulada</th><th class="num">Libro final</th></tr></thead><tbody>
-@foreach(['straight'=>'Lineal','digits'=>'Dígitos'] as $key=>$label)@foreach($result[$key] as $row)<tr><th>{{ $label }}</th><td>{{ $row['year'] }}</td>@foreach(['opening','depreciation','accumulated','closing'] as $column)<td class="num">{{ $money($row[$column]) }}</td>@endforeach</tr>@endforeach @endforeach
+<table><thead><tr><th scope="col">Cuadro</th><th scope="col">Año</th><th class="num" scope="col">Libro inicial</th><th class="num" scope="col">Cuota</th><th class="num" scope="col">Acumulada</th><th class="num" scope="col">Libro final</th></tr></thead><tbody>
+@foreach(['straight'=>'Lineal','digits'=>'Dígitos'] as $key=>$label)@foreach($result[$key] as $row)<tr><th scope="row">{{ $label }}</th><td>{{ $row['year'] }}</td>@foreach(['opening','depreciation','accumulated','closing'] as $column)<td class="num">{{ $money($row[$column]) }}</td>@endforeach</tr>@endforeach @endforeach
 </tbody></table>
 @endif
 @endforeach
@@ -89,8 +89,8 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 <p class="band">{{ $data['comparison']['state'] }}. @if($data['comparison']['winner']) Alternativa {{ $optionName($data['comparison']['winner']) }}. @endif</p>
 @foreach($data['comparison']['deltas'] as $delta)<p>{{ $optionName($delta['target']) }} frente a {{ $optionName($delta['base']) }} · {{ ($data['comparison']['criterion'] ?? '')==='cost' ? 'Diferencia anual de costo' : 'ΔVPN' }} USD {{ $money($delta['difference']) }} · Ahorro mensual para igualar USD {{ $money($delta['monthly'] ?? null) }}.</p>@endforeach
 @if($data['controls'])
-<table><thead><tr><th>Opción e indicador</th><th class="num">Aplicación</th><th class="num">Memoria</th><th class="num">Diferencia</th><th>Estado</th></tr></thead><tbody>
-@foreach($data['controls'] as $control)<tr><th>{{ $optionName($control['alternative']) }} · {{ $control['label'] ?? strtoupper($control['indicator']) }}@if(isset($visibleEvidence[$control['annex']]))<br>Anexo {{ $control['annex'] }}@endif</th><td class="num">{{ $control['application'] ?? '—' }}</td><td class="num">{{ $control['manual'] ?? '—' }}</td><td class="num">{{ $control['difference']===null ? 'Indeterminado' : number_format($control['difference'],5) }}</td><td>{{ $control['within'] ? 'Dentro de tolerancia' : 'Revisión pendiente' }}</td></tr>@endforeach
+<table><thead><tr><th scope="col">Opción e indicador</th><th class="num" scope="col">Aplicación</th><th class="num" scope="col">Memoria</th><th class="num" scope="col">Diferencia</th><th scope="col">Estado</th></tr></thead><tbody>
+@foreach($data['controls'] as $control)<tr><th scope="row">{{ $optionName($control['alternative']) }} · {{ $control['label'] ?? strtoupper($control['indicator']) }}@if(isset($visibleEvidence[$control['annex']]))<br>Anexo {{ $control['annex'] }}@endif</th><td class="num">{{ $control['application'] ?? '—' }}</td><td class="num">{{ $control['manual'] ?? '—' }}</td><td class="num">{{ $control['difference']===null ? 'Indeterminado' : number_format($control['difference'],5) }}</td><td>{{ $control['within'] ? 'Dentro de tolerancia' : 'Revisión pendiente' }}</td></tr>@endforeach
 </tbody></table>
 @foreach($data['controls'] as $control)
 <p><strong>{{ $optionName($control['alternative']) }} · {{ $control['label'] ?? strtoupper($control['indicator']) }}@if(isset($visibleEvidence[$control['annex']])) · Anexo {{ $control['annex'] }}@endif</strong><br>{{ $control['procedure'] }}</p>
@@ -107,11 +107,11 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 @endif
 <h2>5. Manual breve e índice de anexos</h2>
 <ol><li>En Contabilidad, abre un mes, adjunta los respaldos, publica asientos y revisa la cuenta T.</li><li>En Costos del periodo, registra consumo, conversión y producción terminada, o ingresa un costo unitario respaldado.</li><li>En Inversiones, registra los costos y el método de ahorro. Guarda el escenario y revisa los flujos y sus fuentes.</li><li>En Informes, adjunta la memoria externa y registra los resultados desde una cuenta revisora.</li></ol>
-<table><thead><tr><th>Anexo</th><th>Documento</th><th>Origen y localizador</th></tr></thead><tbody>
-@forelse(array_filter($data['annexes'],fn ($file) => isset($visibleEvidence[$file['id']])) as $file)<tr><th>{{ $file['id'] }}</th><td>{{ $file['title'] }}</td><td>{{ $file['origin'] }} · {{ $file['locator'] }}</td></tr>@empty<tr><td colspan="3">Anexos pendientes.</td></tr>@endforelse
+<table><thead><tr><th scope="col">Anexo</th><th scope="col">Documento</th><th scope="col">Origen y localizador</th></tr></thead><tbody>
+@forelse(array_filter($data['annexes'],fn ($file) => isset($visibleEvidence[$file['id']])) as $file)<tr><th scope="row">{{ $file['id'] }}</th><td>{{ $file['title'] }}</td><td>{{ $file['origin'] }} · {{ $file['locator'] }}</td></tr>@empty<tr><td colspan="3">Anexos pendientes.</td></tr>@endforelse
 </tbody></table>
 <h3>Correspondencia entre cifras y anexos</h3>
-<table><thead><tr><th>Ámbito</th><th>Anexos</th><th>Datos respaldados</th></tr></thead><tbody>
+<table><thead><tr><th scope="col">Ámbito</th><th scope="col">Anexos</th><th scope="col">Datos respaldados</th></tr></thead><tbody>
 @foreach(['Datos generales'=>$source['general'],...array_map(fn($option)=>$option['fields'],$source['alternatives'])] as $code=>$fields)
 @php
 $groups=collect($fields)->map(function ($input) use ($visibleEvidence) {
@@ -121,7 +121,7 @@ $groups=collect($fields)->map(function ($input) use ($visibleEvidence) {
     ->groupBy(fn($input)=>collect($input['sources'])->pluck('id')->sort()->implode(', '));
 @endphp
 @foreach($groups as $documentSet=>$records)
-<tr><th>{{ $code }}</th><td>{{ $documentSet }}</td><td>{{ $records->pluck('label')->implode(' · ') }}</td></tr>
+<tr><th scope="row">{{ $code }}</th><td>{{ $documentSet }}</td><td>{{ $records->pluck('label')->implode(' · ') }}</td></tr>
 @endforeach
 @endforeach
 </tbody></table>

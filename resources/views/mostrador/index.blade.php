@@ -128,14 +128,14 @@
 @php($summary=json_decode($closed->closing,true,512,JSON_THROW_ON_ERROR))
 <section class="panel"><h2>Último conteo</h2><p>{{ $closed->business_on }} · {{ $closed->status==='closed' ? 'Cerrado' : 'En revisión' }}</p>
 @if(isset($summary['handover']))<p>{{ isset($summary['handover']['accepted_at']) ? 'Relevo confirmado' : 'El relevo espera el conteo de recepción' }}</p>@endif
-<div class="table-wrap"><table><thead><tr><th>Medio</th><th>Contado USD</th><th>Esperado USD</th><th>Diferencia USD</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Medio</th><th scope="col">Contado USD</th><th scope="col">Esperado USD</th><th scope="col">Diferencia USD</th></tr></thead><tbody>
 @foreach($summary['counted'] as $method=>$value)
-<tr><th>{{ $labels[$method] }}</th><td>{{ \App\Services\Operacion\Dinero::decimal($value) }}</td><td>{{ \App\Services\Operacion\Dinero::decimal($summary['expected'][$method]) }}</td><td>{{ \App\Services\Operacion\Dinero::decimal($summary['difference'][$method]) }}</td></tr>
+<tr><th scope="row">{{ $labels[$method] }}</th><td>{{ \App\Services\Operacion\Dinero::decimal($value) }}</td><td>{{ \App\Services\Operacion\Dinero::decimal($summary['expected'][$method]) }}</td><td>{{ \App\Services\Operacion\Dinero::decimal($summary['difference'][$method]) }}</td></tr>
 @endforeach
 </tbody></table></div></section>
 @endif
 
-<section class="panel"><h2>Mis ventas</h2><div class="table-wrap"><table><thead><tr><th>Venta</th><th>Fecha</th><th class="num">Total USD</th></tr></thead><tbody>
+<section class="panel"><h2>Mis ventas</h2><div class="table-wrap"><table><thead><tr><th scope="col">Venta</th><th scope="col">Fecha</th><th class="num" scope="col">Total USD</th></tr></thead><tbody>
 @forelse($sales as $sale)<tr><td><a href="{{ route('pos.ticket',[$case,$sale->id]) }}">Ver comprobante #{{ $sale->id }}</a></td><td>{{ $sale->business_on }}</td><td class="num">{{ \App\Services\Operacion\Dinero::decimal($sale->total) }}</td></tr>
 @empty<tr><td colspan="3">Todavía no tienes ventas en el mostrador.</td></tr>@endforelse
 </tbody></table></div>@include('layouts.pagination',['items'=>$sales])</section>

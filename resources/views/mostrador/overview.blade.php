@@ -86,16 +86,16 @@
 </form></section>
 @endcan
 <div class="grid-2">
-<section class="panel"><h2>Qué productos dejan margen</h2><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Unidades netas</th><th>Ingreso neto USD</th><th>Costo de venta USD</th><th>Merma por devolución USD</th><th>Margen USD</th><th>Cobertura</th></tr></thead><tbody>
-@forelse($items as $item)<tr><th>{{ $item->name }}</th><td>{{ $item->sold }}</td><td>{{ $money($item->revenue) }}</td><td>{{ $money($item->cost) }}</td><td>{{ $money($item->waste) }}</td><td>{{ (int)$item->covered===(int)$item->lines ? $money($item->revenue-$item->cost-$item->waste) : 'Parcial' }}</td><td>{{ $item->covered }} de {{ $item->lines }} líneas</td></tr>
+<section class="panel"><h2>Qué productos dejan margen</h2><div class="table-wrap"><table><thead><tr><th scope="col">Producto</th><th scope="col">Unidades netas</th><th scope="col">Ingreso neto USD</th><th scope="col">Costo de venta USD</th><th scope="col">Merma por devolución USD</th><th scope="col">Margen USD</th><th scope="col">Cobertura</th></tr></thead><tbody>
+@forelse($items as $item)<tr><th scope="row">{{ $item->name }}</th><td>{{ $item->sold }}</td><td>{{ $money($item->revenue) }}</td><td>{{ $money($item->cost) }}</td><td>{{ $money($item->waste) }}</td><td>{{ (int)$item->covered===(int)$item->lines ? $money($item->revenue-$item->cost-$item->waste) : 'Parcial' }}</td><td>{{ $item->covered }} de {{ $item->lines }} líneas</td></tr>
 @empty<tr><td colspan="7">Las cifras aparecen al confirmar ventas o devoluciones.</td></tr>@endforelse
 </tbody></table></div><p class="meta">Ingresos sin IVA. Las devoluciones afectan el día de su asiento. El margen descuenta el costo de venta y la merma por devolución.</p></section>
-<section class="panel"><h2>Qué se perdió</h2><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Causa</th><th>Cantidad</th><th>Valor USD</th></tr></thead><tbody>
-@forelse($waste as $loss)<tr><th>{{ $loss->name }}</th><td>{{ ['storage'=>'Almacenamiento','display'=>'Exhibición','preparation'=>'Preparación','other'=>'Otra etapa'][$loss->loss_stage] ?? 'Etapa por confirmar' }} · {{ $loss->note }}</td><td>{{ $loss->lost }} {{ $loss->unit }}</td><td>{{ $money($loss->value) }}</td></tr>
+<section class="panel"><h2>Qué se perdió</h2><div class="table-wrap"><table><thead><tr><th scope="col">Producto</th><th scope="col">Causa</th><th scope="col">Cantidad</th><th scope="col">Valor USD</th></tr></thead><tbody>
+@forelse($waste as $loss)<tr><th scope="row">{{ $loss->name }}</th><td>{{ ['storage'=>'Almacenamiento','display'=>'Exhibición','preparation'=>'Preparación','other'=>'Otra etapa'][$loss->loss_stage] ?? 'Etapa por confirmar' }} · {{ $loss->note }}</td><td>{{ $loss->lost }} {{ $loss->unit }}</td><td>{{ $money($loss->value) }}</td></tr>
 @empty<tr><td colspan="4">No hay pérdidas registradas para esta fecha.</td></tr>@endforelse
 </tbody></table></div></section></div>
-<section class="panel"><h2>Tickets del día</h2><div class="table-wrap"><table><thead><tr><th>Venta</th><th>Estado</th><th>Total USD</th></tr></thead><tbody>
-@forelse($sales as $sale)<tr><th><a href="{{ route('pos.ticket',[$case,$sale->id]) }}">Venta #{{ $sale->id }}</a></th><td>{{ $sale->payment_state==='paid' ? 'Cobrada' : 'A crédito' }}</td><td>{{ $money($sale->total) }}</td></tr>
+<section class="panel"><h2>Tickets del día</h2><div class="table-wrap"><table><thead><tr><th scope="col">Venta</th><th scope="col">Estado</th><th scope="col">Total USD</th></tr></thead><tbody>
+@forelse($sales as $sale)<tr><th scope="row"><a href="{{ route('pos.ticket',[$case,$sale->id]) }}">Venta #{{ $sale->id }}</a></th><td>{{ $sale->payment_state==='paid' ? 'Cobrada' : 'A crédito' }}</td><td>{{ $money($sale->total) }}</td></tr>
 @empty<tr><td colspan="3">No hay ventas registradas.</td></tr>@endforelse
 </tbody></table></div>@include('layouts.pagination',['items'=>$sales])</section>
 @endsection

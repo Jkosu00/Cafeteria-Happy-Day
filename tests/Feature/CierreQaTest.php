@@ -194,4 +194,27 @@ class CierreQaTest extends TestCase
         $this->post($url, array_replace($return, ['quantity' => '3']))->assertSessionHasErrors('key');
         $this->assertSame(1, DB::table('stock_moves')->where('kind', 'supplier_return')->count());
     }
+
+    public function test_las_respuestas_incluyen_cabeceras_de_seguridad(): void
+    {
+        $response = $this->get('/login');
+        $response->assertOk()
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'same-origin');
+    }
+
+    public function test_las_tablas_declaran_el_alcance_de_sus_encabezados(): void
+    {
+        $sin = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views'))) as $file) {
+            if (! str_ends_with($file->getFilename(), '.blade.php')) {
+                continue;
+            }
+            if (preg_match('/<th(?![^>]*scope=)(\s|>)/', file_get_contents($file->getPathname()))) {
+                $sin[] = $file->getFilename();
+            }
+        }
+        $this->assertSame([], $sin, 'Encabezados <th> sin scope en: '.implode(', ', $sin));
+    }
 }

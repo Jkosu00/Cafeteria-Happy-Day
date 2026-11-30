@@ -15,7 +15,7 @@
 <button class="btn btn-primary">Registrar resumen</button>
 </form></section>
 <section class="panel"><h2>Resúmenes registrados</h2>
-<table><thead><tr><th>Cobertura</th><th>Importe USD</th><th>Diario</th></tr></thead><tbody>
+<table><thead><tr><th scope="col">Cobertura</th><th scope="col">Importe USD</th><th scope="col">Diario</th></tr></thead><tbody>
 @forelse($summaries as $summary)
 <tr><td>{{ $summary->starts_on }} a {{ $summary->ends_on }}<br>{{ $summary->coverage }}</td><td>{{ \App\Services\Operacion\Dinero::decimal($summary->total) }}</td>
 <td><a href="{{ route('entries.show',[$case,$summary->entry_id]) }}">Ver asiento</a></td></tr>

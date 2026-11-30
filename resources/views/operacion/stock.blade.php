@@ -28,8 +28,8 @@
 <label>Nota<input name="note" value="{{ old('note') }}" maxlength="500"></label><button class="btn btn-primary">Guardar pedido</button>
 </form></details>
 @endcan
-<div class="table-wrap"><table><thead><tr><th>Pedido y proveedor</th><th>Previsto</th><th>Estado</th></tr></thead><tbody>
-@forelse($orders as $order)<tr><th><a href="{{ route('stock.order',[$case,$order->id]) }}">Pedido #{{ $order->id }}</a><br><small>{{ $supplierNames[$order->supplier_id] ?? 'Proveedor archivado' }}</small></th><td>{{ $order->expected_on }}</td><td>{{ $statuses[$order->status] }}</td></tr>
+<div class="table-wrap"><table><thead><tr><th scope="col">Pedido y proveedor</th><th scope="col">Previsto</th><th scope="col">Estado</th></tr></thead><tbody>
+@forelse($orders as $order)<tr><th scope="row"><a href="{{ route('stock.order',[$case,$order->id]) }}">Pedido #{{ $order->id }}</a><br><small>{{ $supplierNames[$order->supplier_id] ?? 'Proveedor archivado' }}</small></th><td>{{ $order->expected_on }}</td><td>{{ $statuses[$order->status] }}</td></tr>
 @empty<tr><td colspan="3">Todavía no hay pedidos.</td></tr>@endforelse
 </tbody></table></div></section>
 
@@ -78,10 +78,10 @@
 </div>
 <section class="panel"><div class="group-title"><h2>Partidas con saldo</h2><a href="{{ route('stock.history',[$case,'partidas']) }}">Ver todas</a></div>
 <details><summary>Cómo leer las existencias</summary><p>Físico es el saldo de la partida. Reservado corresponde a pedidos vigentes. Disponible propio indica cuánto puede utilizarse después de reservas y controles de aptitud.</p></details>
-<div class="table-wrap" role="region" tabindex="0" aria-label="Saldos por partida"><table><thead><tr><th>Artículo</th><th>Ubicación</th><th>Proveedor o lote</th><th>Vence</th><th>Físico</th><th>Reservado</th><th>Disponible propio</th><th>Estado</th></tr></thead><tbody>
-@forelse($lots as $lot)<tr><th><a href="{{ route('stock.trace',[$case,$lot->id]) }}">{{ $names[$lot->item_id]->name }} · #{{ $lot->id }}</a></th>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Saldos por partida"><table><thead><tr><th scope="col">Artículo</th><th scope="col">Ubicación</th><th scope="col">Proveedor o lote</th><th scope="col">Vence</th><th scope="col">Físico</th><th scope="col">Reservado</th><th scope="col">Disponible propio</th><th scope="col">Estado</th></tr></thead><tbody>
+@forelse($lots as $lot)<tr><th scope="row"><a href="{{ route('stock.trace',[$case,$lot->id]) }}">{{ $names[$lot->item_id]->name }} · #{{ $lot->id }}</a></th>
 <td>{{ $places[$lot->location_id] }}</td><td>{{ $lot->external_lot ?: ($supplierNames[$lot->supplier_id] ?? 'Partida interna') }}</td><td>{{ $lot->expires_on ?? 'Por confirmar' }}</td>
-<td class="num">{{ $qty($lot->quantity) }} {{ $names[$lot->item_id]->unit }}</td><td class="num">{{ $qty($held->get($lot->id,0)) }}</td><td class="num"><strong>{{ $qty($free->get($lot->id,0)) }}</strong></td>
+<td class="num">{{ $qty($lot->quantity) }} {{ $names[$lot->item_id]->unit }}</td><td class="num">{{ $qty($held->get($lot->id,0)) }} {{ $names[$lot->item_id]->unit }}</td><td class="num"><strong>{{ $qty($free->get($lot->id,0)) }} {{ $names[$lot->item_id]->unit }}</strong></td>
 <td><x-status :value="$lot->lot_status" />@if($lot->lot_status !== 'consignment' && $lot->ownership === 'consignment') · En consignación @endif</td></tr>
 @empty<tr><td colspan="8">Registra una recepción para consultar el saldo por partida.</td></tr>@endforelse
 </tbody></table></div></section>

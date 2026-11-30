@@ -10,9 +10,9 @@
 <form class="form-row action-line" method="get"><label>Año<input name="year" type="number" min="1900" max="2200" value="{{ request('year') }}"></label>
 <label>Estado<select name="status"><option value="">Todos</option>@foreach(['open'=>'Abiertos','review'=>'En revisión','closed'=>'Cerrados','impact'=>'Con correcciones pendientes'] as $key=>$label)<option value="{{ $key }}" @selected(request('status')===$key)>{{ $label }}</option>@endforeach</select></label>
 <button class="btn btn-secondary">Filtrar periodos</button></form>
-<div class="table-wrap"><table><thead><tr><th>Periodo</th><th>Estado</th><th class="num">Asientos</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Periodo</th><th scope="col">Estado</th><th class="num" scope="col">Asientos</th></tr></thead><tbody>
 @forelse($periods as $period)
-<tr><th><a href="{{ route('periods.show',[$case,$period]) }}">{{ ucfirst($period->label()) }}</a><br><small class="muted">Revisión {{ $period->revision }} @if($case->scope==='demo' && $period->starts_on->format('Y-m')==='2026-09') · Control académico @elseif($case->scope==='demo' && $period->starts_on->format('Y-m')==='2026-10') · Operación sintética @endif</small></th><td><x-status :value="$period->status" /> @if($period->review_required)<span class="badge badge-warm">Arrastre por revisar</span>@endif</td><td class="num">{{ $period->entries_count }}</td></tr>
+<tr><th scope="row"><a href="{{ route('periods.show',[$case,$period]) }}">{{ ucfirst($period->label()) }}</a><br><small class="muted">Revisión {{ $period->revision }} @if($case->scope==='demo' && $period->starts_on->format('Y-m')==='2026-09') · Control académico @elseif($case->scope==='demo' && $period->starts_on->format('Y-m')==='2026-10') · Operación sintética @endif</small></th><td><x-status :value="$period->status" /> @if($period->review_required)<span class="badge badge-warm">Arrastre por revisar</span>@endif</td><td class="num">{{ $period->entries_count }}</td></tr>
 @empty<tr><td colspan="3">Todavía no hay periodos.</td></tr>@endforelse
 </tbody></table></div>@include('layouts.pagination',['items'=>$periods])</section>
 @can('account',$case)

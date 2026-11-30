@@ -15,9 +15,9 @@
 <label>Nombre del análisis<input name="title" value="{{ old('title','Vida económica') }}" maxlength="150"></label>
 <div class="form-row">@foreach(['investment'=>'Inversión del reemplazo USD','current_value'=>'Valor de mercado hoy USD','next_value'=>'Valor de mercado en un año USD','next_cost'=>'Operación y fallas del próximo año USD'] as $key=>$label)
 <label>{{ $label }}<input name="{{ $key }}" type="number" min="0" step=".01" value="{{ old($key) }}" @required($key==='investment')></label>@endforeach</div>
-<div class="table-wrap"><table><thead><tr><th>Edad</th><th>Operación y paradas USD</th><th>Rescate neto USD</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th scope="col">Edad</th><th scope="col">Operación y paradas USD</th><th scope="col">Rescate neto USD</th></tr></thead><tbody>
 @for($i=0;$i<min(15,$scenario->years);$i++)
-<tr><th>{{ $i+1 }} {{ $i===0 ? 'año' : 'años' }}</th><td><input aria-label="Costo a {{ $i+1 }} años" name="rows[{{ $i }}][cost]" type="number" min="0" step=".01" value="{{ old("rows.$i.cost") }}"></td>
+<tr><th scope="row">{{ $i+1 }} {{ $i===0 ? 'año' : 'años' }}</th><td><input aria-label="Costo a {{ $i+1 }} años" name="rows[{{ $i }}][cost]" type="number" min="0" step=".01" value="{{ old("rows.$i.cost") }}"></td>
 <td><input aria-label="Rescate a {{ $i+1 }} años" name="rows[{{ $i }}][resale]" type="number" min="0" step=".01" value="{{ old("rows.$i.resale") }}"></td></tr>
 @endfor
 </tbody></table></div>

@@ -44,7 +44,7 @@
 @php($sample=$saved['sample'])
 <p>{{ $sample['product'] }} · {{ count($sample['batches']) }} tandas en {{ $sample['coverage_days'] }} días. Porciones listas con vigencia documentada {{ $sample['ready'] }} · porciones por producir {{ $sample['pending'] }}. Rendimiento {{ $sample['ratio'] }} {{ $saved['unit'] }}/porción ({{ $sample['min'] }} a {{ $sample['max'] }}).</p>
 @endif
-<table><thead><tr><th>Fecha</th><th>Saldo utilizable</th><th>Sin cubrir</th></tr></thead><tbody>@foreach($saved['projection'] as $day)
+<table><thead><tr><th scope="col">Fecha</th><th scope="col">Saldo utilizable</th><th scope="col">Sin cubrir</th></tr></thead><tbody>@foreach($saved['projection'] as $day)
 <tr><td>{{ $day['date'] }}</td><td>{{ $day['balance'] }}</td><td>{{ $day['uncovered'] }}</td></tr>@endforeach</tbody></table></details>
 @if($record->order_id)<a href="{{ route('stock.order',[$case,$record->order_id]) }}">Abrir pedido #{{ $record->order_id }}</a>@endif
 @if($record->status==='proposed')
