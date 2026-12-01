@@ -78,6 +78,7 @@
            <div class="top-actions">
                <x-theme-toggle />
                @isset($case)
+                   <a href="{{ route('asistente.index',$case) }}" class="btn btn-secondary" @if(request()->routeIs('asistente.*')) aria-current="page" @endif>Ayuda</a>
                    @if(\App\Support\BusinessWorkspace::technical())<a href="{{ route('home') }}" class="icon-button" title="Cambiar espacio" aria-label="Cambiar espacio"><x-icon name="repeat-2" /></a>@endif
                    <a href="{{ route('account.password.form',$case) }}" class="icon-button" title="Mi contraseña" aria-label="Mi contraseña"><x-icon name="lock-keyhole" /></a>
                @endisset

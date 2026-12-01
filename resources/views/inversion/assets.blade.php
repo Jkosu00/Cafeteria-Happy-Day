@@ -20,6 +20,7 @@ $assetCount=max(1,min(30,$existing->count()+2));
 <label>Vida contable (años)<input name="assets[{{ $i }}][life]" type="number" min="1" max="100" value="{{ old($prefix.'.life',$asset?->life) }}"></label>
 <label>Vida fiscal (años)<input name="assets[{{ $i }}][fiscal_life]" type="number" min="1" max="100" value="{{ old($prefix.'.fiscal_life',$asset?->fiscal_life) }}"></label>
 @include('evidence.select',['field'=>"assets[$i][evidence_id]",'selected'=>old($prefix.'.evidence_id',$asset?->evidence_id)])
+@include('evidence.select',['field'=>"assets[$i][corroborating_evidence_id]",'fieldLabel'=>'Segundo respaldo','selected'=>old($prefix.'.corroborating_evidence_id',$asset?->corroborating_evidence_id)])
 <label>Política o justificación<input name="assets[{{ $i }}][policy]" value="{{ old($prefix.'.policy',$asset?->policy) }}" maxlength="1000"></label>
 </div></div>
 @endfor

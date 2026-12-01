@@ -155,6 +155,21 @@ class CierreQaTest extends TestCase
         $this->assertDatabaseHas('stock_invoices', ['receipt_id' => $receipt, 'due_on' => '2026-12-02', 'total' => 1200]);
     }
 
+    public function test_factura_historica_rechaza_un_cambio_en_la_fecha_contable(): void
+    {
+        [$case, , $receipt] = $this->pedidoRecibido();
+        $invoice = ['on' => '2026-11-27', 'due_on' => '2026-12-02', 'total' => '12.00', 'folio' => 'F-HIST'];
+        $url = route('stock.invoice', [$case, $receipt]);
+
+        $this->post($url, $invoice)->assertSessionHasNoErrors();
+        DB::table('stock_invoices')->where('receipt_id', $receipt)->update(['request_fingerprint' => null]);
+
+        $this->post($url, $invoice)->assertSessionHasNoErrors();
+        $this->travel(1)->days();
+        $this->post($url, array_replace($invoice, ['on' => '2026-11-28']))->assertSessionHasErrors('folio');
+        $this->assertSame(1, DB::table('stock_invoices')->where('receipt_id', $receipt)->count());
+    }
+
     public function test_proveedor_desactivado_permite_facturar_pero_no_crear_pedidos(): void
     {
         [$case, , $receipt, $supplier, $item] = $this->pedidoRecibido();

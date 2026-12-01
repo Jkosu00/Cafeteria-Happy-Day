@@ -27,6 +27,18 @@ Los comprobantes de mostrador indican **Simulación académica · sin validez fi
 
 ## Desarrollo y pruebas
 
+### Asistente de Happy Day
+
+El enlace **Ayuda** abre guías rápidas según las responsabilidades del usuario. Las guías funcionan sin conexión y enlazan a las pantallas del sistema. Para habilitar el chat, agrega este campo al archivo privado `.env` de tu instalación y pega tu clave después del signo igual.
+
+```dotenv
+GROQ_API_KEY=
+```
+
+La variable `GROQ_MODEL` es opcional y por defecto usa `openai/gpt-oss-20b`. Si ya tienes la aplicación en ejecución, vuelve a cargar la configuración. En Docker ejecuta `docker compose up -d --force-recreate app scheduler`. En Windows limpia la caché con `php artisan config:clear` desde la carpeta de la aplicación y vuelve a iniciar Happy Day. Para la instalación portátil, usa `.\.runtime\php\php.exe artisan config:clear` si PHP no está en el PATH.
+
+Al preguntar, Groq recibe el tema, su guía y los mensajes recientes del chat. Las preguntas deben ser generales. El asistente no consulta el expediente y sus respuestas no modifican registros. La conversación se guarda temporalmente en la sesión y se puede borrar desde **Limpiar conversación**.
+
 Define `HAPPY_DAY_INSTANCE_LABEL` como `Negocio` o `Defensa` en el `.env` de cada instalación para identificarla en la pantalla de acceso y en la cabecera. En Docker, pasa la variable al servicio de aplicación. Si la configuración está en caché, vuelve a generarla después del cambio.
 
 Con PHP y Composer, ejecuta `composer install`. Con Node y npm, ejecuta `npm ci` y `npm run build`. Usa una base **PostgreSQL separada** cuyo nombre termine en `_test`. En el Escritorio, ejecuta `powershell -File .\scripts\Pruebas-HappyDay.ps1`. Configura una base independiente antes de correr pruebas en Docker.

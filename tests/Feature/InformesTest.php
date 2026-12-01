@@ -72,6 +72,12 @@ class InformesTest extends TestCase
                 $this->assertArrayNotHasKey('annexes', $report->snapshot);
                 $this->assertArrayNotHasKey('source', $report->snapshot);
             } else {
+                $html = view('informes.pdf', ['case' => $case, 'report' => $report, 'data' => $report->snapshot, 'visibleEvidence' => []])->render();
+                $this->assertStringContainsString('<h3>Después de impuesto</h3>', $html);
+                $after = $report->snapshot['indicators']['A']['after'];
+                foreach (['vpn', 'tir', 'caue', 'bc'] as $metric) {
+                    $this->assertStringContainsString('<td class="num">'.number_format($after[$metric], $metric === 'bc' ? 3 : 2).'</td>', $html);
+                }
                 $this->actingAs($reviewer)->get(route('reports.pdf', [$case, $report]))->assertForbidden();
                 $this->actingAs($demo);
             }

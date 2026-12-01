@@ -13,6 +13,62 @@ class InversionReutilizableTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_ahorro_y_activos_requieren_dos_fuentes_independientes_para_el_informe(): void
+    {
+        $case = (new DatabaseSeeder)->prepare('demo', 'Demostración Happy Day');
+        $actor = User::factory()->create();
+        DB::table('memberships')->insert(['case_id' => $case->id, 'user_id' => $actor->id, 'role' => 'engineering']);
+        $this->actingAs($actor);
+        $option = $case->alternatives()->where('code', 'A')->firstOrFail();
+        $sources = [];
+        foreach (['invoice' => 'Distribuidor', 'measurement' => 'Encargado de cocina'] as $kind => $origin) {
+            $sources[] = $case->evidence()->create([
+                'user_id' => $actor->id, 'kind' => $kind, 'title' => $origin, 'origin' => $origin,
+                'document_date' => '2026-11-01', 'sha256' => hash('sha256', $origin),
+                'locator' => 'Folio de prueba', 'path' => 'qa/'.$kind, 'mime' => 'text/plain',
+            ])->id;
+        }
+        [$primary, $second] = $sources;
+        $savings = ['method' => 'monthly', 'monthly' => 22, 'period' => '2026-11', 'origin' => 'Piloto',
+            'nature' => 'documented', 'evidence_id' => $primary];
+        $asset = ['name' => 'Equipo de control', 'classification' => 'capital', 'cost' => 100,
+            'life' => 5, 'residual' => 10, 'policy' => 'Línea recta fiscal', 'evidence_id' => $primary];
+        $save = function (array $savings, array $asset) use ($case, $option) {
+            $this->patch(route('decisions.savings', [$case, $option]), $savings + ['version' => $option->fresh()->version])
+                ->assertSessionHasNoErrors();
+            $this->patch(route('investment.assets', [$case, $option]), ['assets' => [$asset], 'version' => $option->fresh()->version])
+                ->assertSessionHasNoErrors();
+            $this->post(route('investment.run', $case), [
+                'name' => 'Control de fuentes', 'years' => 5, 'rate' => 12, 'rate_basis' => 'real', 'perspective' => 'economic',
+            ])->assertSessionHasNoErrors();
+
+            return $case->runs()->latest('id')->firstOrFail();
+        };
+        $service = app(\App\Services\Informes\ReportService::class);
+        $old = $save($savings, $asset);
+        $blocked = implode(' ', $service->blockers($case, $old));
+        $this->assertStringContainsString('dos fuentes independientes para el ahorro documentado', $blocked);
+        $this->assertStringContainsString('dos fuentes independientes para la clasificación y costo', $blocked);
+
+        $same = ['corroborating_evidence_id' => $primary];
+        $this->patch(route('decisions.savings', [$case, $option]), $savings + $same + ['version' => $option->fresh()->version])
+            ->assertSessionHasErrors('corroborating_evidence_id');
+        $this->patch(route('investment.assets', [$case, $option]), ['assets' => [$asset + $same], 'version' => $option->fresh()->version])
+            ->assertSessionHasErrors('assets.0.corroborating_evidence_id');
+
+        $support = ['corroborating_evidence_id' => $second];
+        $new = $save($savings + $support, $asset + $support);
+        $blockers = implode(' ', $service->blockers($case, $new));
+        $this->assertStringNotContainsString('dos fuentes independientes para el ahorro documentado', $blockers);
+        $this->assertStringNotContainsString('dos fuentes independientes para la clasificación y costo', $blockers);
+        $snapshot = $new->scenarioVersion->snapshot['alternatives']['A'];
+        $this->assertSame($second, $snapshot['savings']['corroborating_evidence']['id']);
+        $this->assertSame($second, $snapshot['assets'][0]['corroborating_evidence']['id']);
+        $this->assertNull($old->scenarioVersion->snapshot['alternatives']['A']['savings']['corroborating_evidence'] ?? null);
+        $report = $service->issue($case, $new, 'preliminary', 'internal', $actor->id);
+        $this->assertContains($second, array_column($report->snapshot['annexes'], 'id'));
+    }
+
     public function test_quinta_opcion_como_referencia_y_tres_metodos_sin_lotes(): void
     {
         $case=(new DatabaseSeeder)->prepare('demo','Demostración Happy Day');

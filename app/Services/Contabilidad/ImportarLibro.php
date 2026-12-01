@@ -256,6 +256,9 @@ class ImportarLibro
         if ($data['errors']) {
             throw ValidationException::withMessages(['file' => $data['errors']]);
         }
+        if (!$data['movements'] && !$data['entries'] && !$data['pending'] && !$data['matches']) {
+            throw ValidationException::withMessages(['file' => 'El archivo no contiene movimientos, asientos ni datos pendientes para importar.']);
+        }
         $movements = [];
         foreach ($data['movements'] as $reference => $values) {
             $movement = $case->movements()->firstOrCreate(['reference' => $reference],

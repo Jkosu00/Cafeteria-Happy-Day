@@ -16,11 +16,11 @@ const path=require('node:path');
     try {
         await page.goto(base+'/login');
         await page.getByLabel('Correo electrónico').fill(process.env.HAPPY_DAY_BROWSER_EMAIL || 'demo@happyday.local');
-        await page.getByLabel('Contraseña').fill(process.env.HAPPY_DAY_BROWSER_PASSWORD);
+        await page.getByLabel('Contraseña',{exact:true}).fill(process.env.HAPPY_DAY_BROWSER_PASSWORD);
         await page.getByRole('button',{name:'Entrar'}).click();
         await page.getByRole('heading',{name:'Hoy en Happy Day'}).waitFor();
         const home=page.url();
-        await page.getByRole('navigation').getByRole('link',{name:'Contabilidad'}).click();
+        await page.getByRole('navigation').getByRole('link',{name:'Libros y períodos',exact:true}).click();
         await page.getByLabel('Mes contable').fill('2026-11');
         await page.getByRole('button',{name:'Abrir periodo'}).click();
         await page.getByRole('heading',{name:/Diario de noviembre/}).waitFor();

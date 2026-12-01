@@ -44,12 +44,23 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 <div class="break"></div><h2>3. Proyección y comparación económica</h2>
 <p><strong>{{ $data['comparison']['criterionLabel'] ?? 'Mayor VPN antes de impuestos' }}</strong> · Referencia {{ $optionName($ref) }}</p>
 <p>{{ $settings['name'] }} · {{ $settings['years'] }} años · TMAR {{ $money($settings['rate']*100) }} % · Perspectiva {{ $settings['perspective']==='cash' ? 'caja' : 'económica' }}.</p>
-<table><thead><tr><th scope="col">Alternativa</th><th class="num" scope="col">VPN USD</th><th class="num" scope="col">TIR %</th><th class="num" scope="col">CAUE USD</th><th class="num" scope="col">B/C</th><th class="num" scope="col">VPN fiscal USD</th></tr></thead><tbody>
+@foreach(['before'=>'Antes de impuesto','after'=>'Después de impuesto'] as $basis=>$heading)
+<h3>{{ $heading }}</h3>
+<table><thead><tr><th scope="col">Alternativa</th><th class="num" scope="col">VPN USD</th><th class="num" scope="col">TIR %</th><th class="num" scope="col">CAUE USD/año</th><th class="num" scope="col">B/C</th></tr></thead><tbody>
 @foreach($codes as $code)
-@php $metrics=$data['indicators'][$code]; @endphp
-<tr><th scope="row">{{ $optionName($code) }}</th>@foreach(['vpn','tir','caue','bc'] as $metric)<td class="num">{{ isset($metrics['before'][$metric]) || ($metric==='caue' && isset($metrics['cost']['caue'])) ? number_format($metric==='caue' ? ($metrics['cost']['caue'] ?? $metrics['before']['caue']) : $metrics['before'][$metric],$metric==='bc' ? 3 : 2) : ($metrics['before']===null ? 'Pendiente' : 'Indeterminado') }}</td>@endforeach<td class="num">{{ $money($metrics['after']['vpn'] ?? null) }}</td></tr>
+@php $metrics=$data['indicators'][$code]; $scenarioMetrics=$metrics[$basis] ?? null; @endphp
+<tr><th scope="row">{{ $optionName($code) }}</th>
+@foreach(['vpn','tir','caue','bc'] as $metric)
+@php
+$value=$scenarioMetrics[$metric] ?? null;
+if ($basis==='before' && $metric==='caue') $value ??= $metrics['cost']['caue'] ?? null;
+@endphp
+<td class="num">{{ $value!==null ? number_format($value,$metric==='bc' ? 3 : 2) : ($scenarioMetrics===null ? 'Pendiente' : 'Indeterminado') }}</td>
+@endforeach
+</tr>
 @endforeach
 </tbody></table>
+@endforeach
 <p>VPN = suma de flujos descontados con P/F. CAUE = costo presente neto anualizado con A/P. B/C = valor presente de beneficios dividido entre costos. TIR = tasa que lleva el VPN a cero cuando el flujo es convencional.</p>
 <p>Cuando hay datos fiscales, la proyección aplica el impuesto capturado a la base operativa positiva y usa depreciación fiscal lineal. El tratamiento terminal requiere confirmación específica.</p>
 @foreach($codes as $code)
@@ -59,8 +70,18 @@ $money=fn($value)=>$value===null ? 'Pendiente' : number_format((float)$value,2);
 @if($cost=$result['cost'] ?? null)<p>CAUE USD {{ $money($cost['caue']) }} · Ahorro mensual para cubrir costos USD {{ $money($cost['monthly_threshold']) }}.</p>@endif
 @if(($profile=$alternative['savings'] ?? null) && $profile['method']!=='unknown')
 <p>{{ $profile['origin'] }} · {{ $profile['period'] }} · {{ $profile['formula'] ?? 'Ahorro mensual anualizado' }}.
-@if(isset($visibleEvidence[$profile['evidence']['id'] ?? 0])) Anexo {{ $profile['evidence']['id'] }}. @endif</p>
+@foreach(['evidence','corroborating_evidence'] as $key)
+@if(isset($visibleEvidence[$profile[$key]['id'] ?? 0])) Anexo {{ $profile[$key]['id'] }}. @endif
+@endforeach
+</p>
 @endif
+@foreach($alternative['assets'] ?? [] as $asset)
+<p>{{ $asset['name'] }} · USD {{ $money($asset['cost']) }}.
+@foreach(['evidence','corroborating_evidence'] as $key)
+@if(isset($visibleEvidence[$asset[$key]['id'] ?? 0])) Anexo {{ $asset[$key]['id'] }}. @endif
+@endforeach
+</p>
+@endforeach
 @if($retirement=$result['terminal'] ?? null)<p>Salida neta USD {{ $money($retirement['net']) }} · Valor fiscal USD {{ $money($retirement['book']) }} · Impuesto terminal USD {{ $money($retirement['tax']) }}. @if($retirement['academic']) Hipótesis académica. @endif</p>@endif
 @if($result['missing'])<p>Datos pendientes: {{ implode(' · ',array_column($result['missing'],'label')) }}.</p>@endif
 @if(isset($data['annual'][$code]))

@@ -57,20 +57,31 @@ class ImportacionController extends Controller
     public function confirm(Request $request, CaseFile $case, int $period, int $import, ImportarLibro $service)
     {
         Gate::authorize('account', $case);
-        DB::transaction(function () use ($request, $case, $period, $import, $service) {
+        $status = DB::transaction(function () use ($request, $case, $period, $import, $service) {
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $period = $case->periods()->lockForUpdate()->findOrFail($period);
             $batch = ImportBatch::where('case_id', $case->id)->where('period_id', $period->id)->lockForUpdate()->findOrFail($import);
             if ($batch->state === 'confirmed') {
-                return;
+                return 'El archivo ya fue confirmado.';
             }
             abort_unless($period->status === 'open', 409, 'El periodo debe estar abierto para confirmar.');
             $payload = $batch->payload;
             $review = $service->inspect($case, $period, $payload['sheets'], $payload['preview']['default_evidence']);
             $service->confirm($case, $period, $batch, $review, $request->user()->id);
+
+            if ($review['entries']) {
+                return 'Importación confirmada. Los asientos se guardaron como borradores.';
+            }
+            if ($review['movements']) {
+                return 'Importación confirmada. Se procesaron movimientos para revisión contable.';
+            }
+
+            return $review['pending']
+                ? 'Importación confirmada. Se registraron datos pendientes de respaldo.'
+                : 'Importación confirmada. Las coincidencias ya estaban registradas.';
         }, 3);
 
-        return redirect()->route('imports.index', [$case, $period, 'lote' => $import])->with('status', 'Importación confirmada. Los asientos se guardaron como borradores.');
+        return redirect()->route('imports.index', [$case, $period, 'lote' => $import])->with('status', $status);
     }
 
     public function attach(Request $request, CaseFile $case, int $movement)

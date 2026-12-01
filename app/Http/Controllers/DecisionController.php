@@ -96,10 +96,11 @@ class DecisionController extends Controller
             'period'=>'nullable|required_unless:method,unknown|date_format:Y-m','origin'=>'nullable|required_unless:method,unknown|string|max:180',
             'nature'=>'nullable|required_unless:method,unknown|in:estimated,documented',
             'evidence_id'=>['nullable','required_if:nature,documented','integer',Evidence::visibleRule($case, request()->user())],
+            'corroborating_evidence_id'=>['nullable','integer','different:evidence_id',Evidence::visibleRule($case, request()->user())],
         ]);
         $allowed=match($data['method']){
-            'monthly'=>['method','monthly','period','origin','nature','evidence_id'],
-            'quantity'=>['method','avoided_kg','avoidable_price','period','origin','nature','evidence_id'],
+            'monthly'=>['method','monthly','period','origin','nature','evidence_id','corroborating_evidence_id'],
+            'quantity'=>['method','avoided_kg','avoidable_price','period','origin','nature','evidence_id','corroborating_evidence_id'],
             default=>['method'],
         };
         $profile=array_intersect_key($data,array_flip($allowed));

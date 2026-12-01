@@ -29,6 +29,8 @@
 <div class="totals"><span>Movimientos <strong>{{ count($preview['movements']) }}</strong></span><span>Asientos <strong>{{ count($preview['entries']) }}</strong></span><span>Coincidencias <strong>{{ $preview['matches'] }}</strong></span><span>Respaldos por reunir <strong>{{ count($preview['pending']) }}</strong></span></div>
 @if($preview['errors'])
 <div class="notice notice-error" role="alert"><x-icon name="circle-alert" /><div><strong>Corrige el archivo para confirmar</strong><ul>@foreach($preview['errors'] as $error)<li>{{ $error }}</li>@endforeach</ul></div></div>
+@elseif(!$preview['movements'] && !$preview['entries'] && !$preview['pending'] && !$preview['matches'])
+<p class="empty">El archivo no contiene movimientos, asientos ni datos pendientes para importar.</p>
 @endif
 @if($preview['movements'])
 <div class="table-wrap"><table><thead><tr><th scope="col">Referencia</th><th scope="col">Concepto</th><th class="num" scope="col">Importe USD</th><th scope="col">Respaldo</th></tr></thead><tbody>

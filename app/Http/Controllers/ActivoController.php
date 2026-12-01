@@ -22,6 +22,7 @@ class ActivoController extends Controller
             'assets.*.cost' => 'nullable|decimal:0,2|min:0|max:999999999', 'assets.*.residual' => 'nullable|decimal:0,2|min:0|max:999999999',
             'assets.*.life' => 'nullable|integer|min:1|max:100', 'assets.*.fiscal_life' => 'nullable|integer|min:1|max:100',
             'assets.*.policy' => 'nullable|string|max:1000', 'assets.*.evidence_id' => ['nullable', 'integer', Evidence::visibleRule($case, request()->user())],
+            'assets.*.corroborating_evidence_id' => ['nullable', 'integer', 'different:assets.*.evidence_id', Evidence::visibleRule($case, request()->user())],
         ]);
         $rows = array_filter($data['assets'] ?? [], fn ($row) => ! blank($row['name'] ?? null));
         foreach ($rows as $i => $row) {

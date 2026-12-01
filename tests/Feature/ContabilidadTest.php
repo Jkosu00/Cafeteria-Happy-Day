@@ -64,6 +64,18 @@ class ContabilidadTest extends TestCase
         $this->assertSame('100.00', app(Libro::class)->mayor($case, $period, $cash->id)['balance']);
         $this->assertSame(2, $period->fresh()->next_number);
 
+        $correction = $payload;
+        unset($correction['file']);
+        $correction['evidence_id'] = $bad->movement->evidence_id;
+        $correction['lines'][1]['credit'] = '100.00';
+        $correction['version'] = '1';
+        $update = route('entries.update', [$case, $bad]);
+        $this->patch($update, $correction)->assertRedirect(route('entries.show', [$case, $bad]));
+        $this->patch($update, $correction)->assertConflict();
+        $this->post(route('entries.publish', [$case, $bad]), ['version' => '2'])->assertRedirect();
+        $this->assertSame('published', $bad->fresh()->status);
+        $this->assertSame('200.00', app(Libro::class)->mayor($case, $period, $cash->id)['balance']);
+
         $payload['reference'] = 'OTRO-MES';
         $payload['posted_on'] = '2026-12-01';
         $this->postJson(route('operations.store', [$case, $period]), $payload)->assertUnprocessable()->assertJsonValidationErrors('posted_on');

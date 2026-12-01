@@ -5,6 +5,7 @@ use App\Http\Controllers\AbastecimientoController;
 use App\Http\Controllers\MostradorController;
 use App\Http\Controllers\OperacionController;
 use App\Http\Controllers\AsientoController;
+use App\Http\Controllers\AsistenteController;
 use App\Http\Controllers\CasoController;
 use App\Http\Controllers\CostoController;
 use App\Http\Controllers\CosteoPeriodoController;
@@ -24,6 +25,9 @@ Route::middleware(['auth', \App\Http\Middleware\ActiveBusinessUser::class])->gro
     Route::get('/inicio', [CasoController::class, 'index'])->name('home');
     Route::prefix('casos/{case}')->middleware('can:view,case')->group(function () {
         Route::get('/', [CasoController::class, 'show'])->name('cases.show');
+        Route::get('/asistente', [AsistenteController::class, 'index'])->name('asistente.index');
+        Route::post('/asistente', [AsistenteController::class, 'preguntar'])->middleware('throttle:8,1')->name('asistente.preguntar');
+        Route::delete('/asistente', [AsistenteController::class, 'limpiar'])->name('asistente.limpiar');
         Route::get('/gerencia',[\App\Http\Controllers\GerenciaController::class,'index'])->middleware('can:stockValue,case')->name('management.index');
         Route::get('/conciliaciones', [OperacionController::class, 'overview'])->middleware('can:account,case')->name('accounting.home');
         Route::controller(\App\Http\Controllers\PedidoClienteController::class)->prefix('pedidos-clientes')->group(function () {

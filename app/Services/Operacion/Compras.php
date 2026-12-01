@@ -135,7 +135,8 @@ class Compras
                     && ($existing->evidence_id===null ? null : (int)$existing->evidence_id)===(isset($data['evidence']) ? (int)$data['evidence'] : null);
                 if ($existing->request_fingerprint!==null) {
                     HuellaSolicitud::comprobar($existing->request_fingerprint,$fingerprint,'folio');
-                } elseif (!$sameFields) {
+                } elseif (!$sameFields || (string) $data['on'] !== DB::table('entries')
+                    ->where('case_id', $case->id)->where('id', $existing->entry_id)->value('posted_on')) {
                     throw ValidationException::withMessages(['folio'=>'Esta recepción ya tiene una factura con otros datos. Consulta el registro anterior.']);
                 }
                 return;

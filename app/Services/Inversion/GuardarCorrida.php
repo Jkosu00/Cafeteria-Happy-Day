@@ -26,7 +26,7 @@ class GuardarCorrida
             $period = isset($settings['period_id']) ? $case->periods()->lockForUpdate()->findOrFail($settings['period_id']) : null;
             abort_if($period && ($period->status!=='closed' || $period->review_required),409,'Selecciona un periodo cerrado con saldos vigentes.');
             $decision=isset($settings['decision_id']) ? $case->decisions()->findOrFail($settings['decision_id']) : $case->decisions()->oldest('id')->firstOrFail();
-            $options=$decision->alternatives()->whereNull('archived_at')->with('checks.evidence','assets.evidence','batch.lines','batch.events','batch.losses')->orderBy('id')->get();
+            $options=$decision->alternatives()->whereNull('archived_at')->with('checks.evidence','assets.evidence','assets.corroboratingEvidence','batch.lines','batch.events','batch.losses')->orderBy('id')->get();
             if ($options->count()<2 || !$options->contains('code',$decision->reference_code)) {
                 throw ValidationException::withMessages(['decision_id'=>'Agrega al menos dos opciones activas y elige la referencia.']);
             }
@@ -92,9 +92,10 @@ class GuardarCorrida
                     ];
                 }
                 $savings=$alternative->savings;
-                if ($savings && !empty($savings['evidence_id'])) {
-                    $support=$case->evidence()->find($savings['evidence_id']);
-                    $savings['evidence']=$support ? $this->attachment($support) : null;
+                foreach (['evidence','corroborating_evidence'] as $sourceKey) {
+                    if (empty($savings[$sourceKey.'_id'])) continue;
+                    $support=$case->evidence()->find($savings[$sourceKey.'_id']);
+                    $savings[$sourceKey]=$support ? $this->attachment($support) : null;
                 }
                 $alternatives[$alternative->code] = [
                     'savings'=>$savings,'zero_baseline'=>$alternative->zero_baseline,
@@ -105,6 +106,7 @@ class GuardarCorrida
                         'name' => $asset->name, 'classification' => $asset->classification, 'cost' => (float) $asset->cost,
                         'residual' => $asset->residual === null ? null : (float) $asset->residual, 'life' => $asset->life, 'fiscal_life' => $asset->fiscal_life,
                         'policy' => $asset->policy, 'evidence' => $asset->evidence ? $this->attachment($asset->evidence) : null,
+                        'corroborating_evidence' => $asset->corroboratingEvidence ? $this->attachment($asset->corroboratingEvidence) : null,
                     ])->all(),
                 ];
             }

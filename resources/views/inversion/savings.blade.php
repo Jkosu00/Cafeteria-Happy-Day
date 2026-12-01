@@ -24,6 +24,7 @@ $legacy=$inputs->get("alt.{$alternative->code}.benefit");
 <label>Origen<input name="origin" maxlength="180" value="{{ $recover ? old('origin') : ($saving['origin'] ?? '') }}"></label>
 <label>Tipo de dato<select name="nature"><option value="estimated">Estimación</option><option value="documented" @selected(($recover ? old('nature') : ($saving['nature'] ?? ''))==='documented')>Medición respaldada</option></select></label></div>
 @include('evidence.select',['field'=>'evidence_id','selected'=>$recover ? old('evidence_id') : ($saving['evidence_id'] ?? null)])
+@include('evidence.select',['field'=>'corroborating_evidence_id','fieldLabel'=>'Segundo respaldo','selected'=>$recover ? old('corroborating_evidence_id') : ($saving['corroborating_evidence_id'] ?? null)])
 <p class="meta">Captura un valor negativo si la intervención aumentó la merma. Usa cero si el resultado observado fue cero.</p>
 </div>
 <p data-method="unknown" class="meta">Con los costos completos puedes calcular el costo anual y el ahorro mensual mínimo. El VPN y la rentabilidad esperada quedarán pendientes.</p>

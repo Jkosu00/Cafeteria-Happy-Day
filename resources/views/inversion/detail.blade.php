@@ -9,6 +9,7 @@
 @else Ahorro todavía desconocido @endif
 @if(isset($method['nature'])) · <x-status :value="$method['nature']" /> · {{ $method['period'] }} · {{ $method['origin'] }} @endif
 @if(isset($visibleEvidence[$method['evidence']['id'] ?? 0])) · <a href="{{ route('evidence.download',[$case,$method['evidence']['id']]) }}">Ver respaldo</a>@endif
+@if(isset($visibleEvidence[$method['corroborating_evidence']['id'] ?? 0])) · <a href="{{ route('evidence.download',[$case,$method['corroborating_evidence']['id']]) }}">Ver segundo respaldo</a>@endif
 </p>
 @endif
 @if(($score['cost'] ?? null) && !$score['before'])
@@ -51,7 +52,11 @@ $composition=collect(['Electricidad'=>'electricity','Mantenimiento'=>'maintenanc
 @endif
 @if(!empty($alt['assets']))
 <details><summary>Desglose de partidas y depreciación individual</summary>
-@foreach($alt['assets'] as $asset)<div class="datum"><strong>{{ $asset['name'] }}</strong> · {{ \App\Models\Asset::classifications()[$asset['classification']] }} · {{ $currency($asset['cost']) }}<p>{{ $asset['policy'] }} @if(isset($visibleEvidence[$asset['evidence']['id'] ?? 0])) · Anexo {{ $asset['evidence']['id'] }} @endif</p></div>@endforeach
+@foreach($alt['assets'] as $asset)<div class="datum"><strong>{{ $asset['name'] }}</strong> · {{ \App\Models\Asset::classifications()[$asset['classification']] }} · {{ $currency($asset['cost']) }}<p>{{ $asset['policy'] }}
+@foreach(['evidence','corroborating_evidence'] as $key)
+@if(isset($visibleEvidence[$asset[$key]['id'] ?? 0])) · <a href="{{ route('evidence.download',[$case,$asset[$key]['id']]) }}">Anexo {{ $asset[$key]['id'] }}</a>@endif
+@endforeach
+</p></div>@endforeach
 @foreach(['straight'=>'Línea recta','digits'=>'Suma de dígitos'] as $method=>$label)
 @foreach($score['assetSchedules'][$method]['schedules'] ?? [] as $series)
 <div class="table-wrap"><table><caption>{{ $series['name'] }} · {{ $label }}</caption>

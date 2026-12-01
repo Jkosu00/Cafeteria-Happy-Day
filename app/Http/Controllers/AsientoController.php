@@ -134,7 +134,7 @@ class AsientoController extends Controller
     public function update(GuardarOperacionRequest $request, CaseFile $case, int $entry, Libro $libro)
     {
         $data = $request->validated();
-        $version = $request->validate(['version' => 'required|integer|min:1'])['version'];
+        $version = (int) $request->validate(['version' => 'required|integer|min:1'])['version'];
         DB::transaction(function () use ($case, $entry, $data, $libro, $version, $request) {
             CaseFile::query()->lockForUpdate()->findOrFail($case->id);
             $record = $case->entries()->findOrFail($entry);

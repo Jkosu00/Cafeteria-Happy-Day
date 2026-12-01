@@ -48,6 +48,14 @@ class ImportacionTest extends TestCase
         $entry = $case->entries()->firstOrFail();
         $this->post(route('entries.publish', [$case, $entry]), ['version' => 1])->assertRedirect();
         $this->assertSame('published', $entry->fresh()->status);
+
+        $this->post($source, $upload($header))->assertRedirect();
+        $empty = ImportBatch::latest('id')->firstOrFail();
+        $this->get(route('imports.index', [$case, $period, 'lote' => $empty->id]))->assertOk()
+            ->assertSee('El archivo no contiene movimientos, asientos ni datos pendientes para importar.');
+        $this->postJson(route('imports.confirm', [$case, $period, $empty]))
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->assertSame('preview', $empty->fresh()->state);
     }
 
     public function test_lee_la_plantilla_original_sin_promover_formulas_a_hechos(): void
@@ -68,12 +76,25 @@ class ImportacionTest extends TestCase
         $case = (new DatabaseSeeder)->prepare('real', 'Expediente real');
         $period = $case->periods()->create(['starts_on' => '2026-11-01', 'ends_on' => '2026-11-30']);
         $service = app(ImportarLibro::class);
-        try { $rows=$service->read(new UploadedFile($file,'original.xlsx',null,null,true),'Diario'); }
+        $user = User::factory()->create();
+        DB::table('memberships')->insert(['case_id' => $case->id, 'user_id' => $user->id, 'role' => 'accounting']);
+        $this->actingAs($user);
+        $workbook = new UploadedFile($file, 'original.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+        try {
+            $rows = $service->read($workbook, 'Diario');
+            $this->post(route('imports.preview', [$case, $period]), ['file' => $workbook, 'sheet' => 'Diario'])->assertRedirect();
+        }
         finally { if ($synthetic) unlink($file); }
         $preview = $service->inspect($case, $period, $rows);
         $this->assertSame([], $preview['entries']);
         $this->assertSame([], $preview['movements']);
         $this->assertSame([],$preview['errors']);
         $this->assertNotEmpty($preview['pending']);
+
+        $batch = ImportBatch::sole();
+        $this->post(route('imports.confirm', [$case, $period, $batch]))->assertRedirect()
+            ->assertSessionHas('status', 'Importación confirmada. Se registraron datos pendientes de respaldo.');
+        $this->assertDatabaseCount('entries', 0);
+        $this->assertDatabaseCount('movements', 0);
     }
 }

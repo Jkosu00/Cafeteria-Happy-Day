@@ -39,7 +39,7 @@ class OpcionesInversion
             $target->evidence()->syncWithPivotValues($input->evidence->modelKeys(),['case_id'=>$case->id,'confirms'=>$target->label]);
         }
         foreach ($original->assets as $asset) {
-            $copy->assets()->create($asset->only(['case_id','evidence_id','name','classification','cost','residual','life','fiscal_life','policy']));
+            $copy->assets()->create($asset->only(['case_id','evidence_id','corroborating_evidence_id','name','classification','cost','residual','life','fiscal_life','policy']));
         }
     }
 }

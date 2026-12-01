@@ -142,8 +142,8 @@ class ReportService
                 }
                 if ($scenario->perspective==='cash') $needed=array_diff($needed,['opportunity']);
                 if (!empty($alt['savings'])) {
-                    if (($alt['savings']['nature'] ?? null)!=='documented' || empty($alt['savings']['evidence'])) {
-                        $messages[]=$alt['name'].' requiere medición o registro documentado del ahorro.';
+                    if (($alt['savings']['nature'] ?? null)!=='documented' || !$this->hasIndependentEvidence($alt['savings'])) {
+                        $messages[]=$alt['name'].' requiere dos fuentes independientes para el ahorro documentado.';
                     }
                 } else {
                     $needed=[...$needed,...(!empty($data['breakdown']['measurement']) ? ['baseline_kg','baseline_loss','pilot_kg','pilot_loss','annual_kg','avoidable_kg_cost'] : ['benefit'])];
@@ -151,8 +151,8 @@ class ReportService
                 if (empty($alt['assets'])) $needed=[...$needed,'asset_cost','book_residual','life','fiscal_life'];
                 if (isset($alt['fields']['exit_tax_rule']['value'])) $needed[]='exit_tax_rule';
                 if ((float)($alt['fields']['exit_tax_rule']['value'] ?? 0)===1.) $needed[]='fiscal_book_exit';
-                if (collect($alt['assets'] ?? [])->contains(fn($asset)=>$asset['evidence']===null)) {
-                    $messages[]=$alt['name'].' requiere respaldo de clasificación y costo por partida.';
+                if (collect($alt['assets'] ?? [])->contains(fn($asset)=>!$this->hasIndependentEvidence($asset))) {
+                    $messages[]=$alt['name'].' requiere dos fuentes independientes para la clasificación y costo de cada partida.';
                 }
                 $unverified=array_filter($needed,fn($field)=>!($alt['fields'][$field]['supported'] ?? false));
                 if ($unverified) $messages[]=$alt['name'].' requiere una ficha de costos con fuentes independientes para '.
@@ -173,6 +173,18 @@ class ReportService
         }
 
         return array_values(array_unique($messages));
+    }
+
+    private function hasIndependentEvidence(array $record): bool
+    {
+        $sources = collect([$record['evidence'] ?? null, $record['corroborating_evidence'] ?? null])
+            ->filter(fn ($source) => $source && filled($source['date'] ?? null) && filled($source['origin'] ?? null)
+                && filled($source['sha256'] ?? null)
+                && !in_array($source['kind'], ['letter', 'manual', 'other'], true));
+
+        return $sources->pluck('kind')->unique()->count() === 2
+            && $sources->pluck('origin')->map(fn ($origin) => mb_strtolower(trim($origin)))->unique()->count() === 2
+            && $sources->pluck('sha256')->unique()->count() === 2;
     }
 
     public function issue(CaseFile $case, Run $run, string $state, string $audience, int $actor): Report
@@ -248,15 +260,17 @@ class ReportService
             return $item->only(['title','inputs','results','evidence_id']);
         })->all();
         foreach ($snapshot['alternatives'] as $alternative) {
-            if ($source=$alternative['savings']['evidence'] ?? null) $annexes->put($source['id'],$source);
+            foreach (['evidence','corroborating_evidence'] as $key) {
+                if ($source=$alternative['savings'][$key] ?? null) $annexes->put($source['id'],$source);
+            }
             foreach ($alternative['fields'] as $input) {
                 foreach ([...$input['sources'],...($input['ledger']['sources'] ?? [])] as $source) {
                     $annexes->put($source['id'], $source);
                 }
             }
             foreach ($alternative['assets'] ?? [] as $asset) {
-                if ($source = $asset['evidence']) {
-                    $annexes->put($source['id'], $source);
+                foreach (['evidence','corroborating_evidence'] as $key) {
+                    if ($source=$asset[$key] ?? null) $annexes->put($source['id'],$source);
                 }
             }
             foreach ($alternative['checks'] as $check) {

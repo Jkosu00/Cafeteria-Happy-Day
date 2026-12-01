@@ -39,6 +39,25 @@ class MotorTest extends TestCase
         $this->assertCount(12, $engine->execute(['investment' => 138.95], $settings)['missing']);
     }
 
+    public function test_separa_el_retiro_neto_de_la_recuperacion_del_capital_en_beneficio_costo(): void
+    {
+        $engine = new FlujoIncremental(new Indicadores, new Depreciacion);
+        $input = array_replace($this->control('A'), [
+            'investment' => 50, 'working_capital' => 50, 'recovery' => 50, 'resale' => 10, 'retirement' => 40,
+            'benefit' => 0, 'energy_use' => 0, 'maintenance' => 0, 'supplies' => 0, 'opportunity' => 0,
+            'exit_tax_rule' => 0, 'asset_cost' => 50, 'book_residual' => 10, 'life' => 1, 'fiscal_life' => 1,
+        ]);
+        $result = $engine->execute($input, ['rate' => 0, 'years' => 1, 'tax_rate' => .25, 'perspective' => 'cash']);
+
+        $this->assertEquals(50, $result['rows'][1]['benefits']);
+        $this->assertEquals(30, $result['rows'][1]['cost']);
+        foreach (['before', 'after'] as $basis) {
+            $this->assertEquals(-80, $result[$basis]['vpn']);
+            $this->assertEquals(80, $result[$basis]['caue']);
+            $this->assertEqualsWithDelta(50 / 130, $result[$basis]['bc'], 1e-10);
+        }
+    }
+
     public function test_limites_tasas_tir_y_vida_economica(): void
     {
         $math = new Indicadores;

@@ -6,7 +6,7 @@ use App\Models\Alternative;
 
 class FlujoIncremental
 {
-    public const VERSION='2.1.0';
+    public const VERSION='2.1.1';
 
     public const COST_FIELDS=['investment','energy_use','days','tariff','maintenance','supplies','work','opportunity','resale','retirement','working_capital','recovery'];
 
@@ -87,10 +87,11 @@ class FlujoIncremental
             for ($t=0;$t<=$years;$t++) {
                 $openingCost=$t===0 ? $initial : 0.;
                 $operatingCost=$t===0 ? 0. : $costs;
-                $rescue=$t===$years ? $salvage+$v['recovery'] : 0.;
+                $rescue=$t===$years ? max(0.,$salvage)+$v['recovery'] : 0.;
+                $retirementCost=$t===$years ? max(0.,-$salvage) : 0.;
                 $profile[]=[
-                    'year'=>$t,'factor'=>exp(-log1p($rate)*$t),'salvage'=>max(0.,$rescue),
-                    'investment'=>$openingCost,'operating_cost'=>$operatingCost,'cost_before_benefit'=>$openingCost+$operatingCost+max(0.,-$rescue),
+                    'year'=>$t,'factor'=>exp(-log1p($rate)*$t),'salvage'=>$rescue,
+                    'investment'=>$openingCost,'operating_cost'=>$operatingCost,'cost_before_benefit'=>$openingCost+$operatingCost+$retirementCost,
                     'straight'=>$straight[$t] ?? null,'digits'=>$digits[$t] ?? null,
                     'tax_deduction'=>$fiscal[$t]['depreciation'] ?? null,'taxable_cost'=>$t===0 ? 0. : $deductible+($fiscal[$t]['depreciation'] ?? 0.),
                     'tax_rate'=>$fiscalReady ? (float)$taxRate : null,'terminal_tax'=>$t===$years ? ($terminal['tax'] ?? 0.) : 0.,
